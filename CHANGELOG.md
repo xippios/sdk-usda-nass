@@ -4,6 +4,188 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/) (pre-1.0: breaking changes bump the minor).
 
+## [0.4.0] - 2026-12-02
+
+### Added
+
+- `QuickStatsRecord` carries `cv_percent_number` beside `cv_percent`, the coefficient of
+  variation parsed into a number, or `None` where Quick Stats prints a code such as `(L)`
+  or nothing, as `value_number` stands beside `value`. `cv_percent` keeps the text as
+  printed. (https://github.com/xippios/sdk-usda-nass/issues/36,
+  https://github.com/xippios/sdk-usda-nass/issues/67)
+- `get_data` says in `meta.notes` what a count of 0 may mean: a split names the years it
+  passed over for counting no record, and an answer of one `year` without records says
+  that Quick Stats counted none, the count it also gives a year not yet published, since
+  Quick Stats names no release. An answer with records carries no such note.
+  (https://github.com/xippios/sdk-core/issues/478,
+  https://github.com/xippios/sdk-usda-esr/issues/88)
+- `usda_nass_list_param_values` takes `offset`, the values already shown, and answers the
+  values after them by running its task again, from the package or the client's cache,
+  with no request. The note of every page but the last names the `offset` to continue
+  with, and no note says any more that the tool takes no filter to reach the rest.
+  (https://github.com/xippios/sdk-usda-nass/issues/55)
+
+### Changed
+
+- The README's `## Scope` states what of Quick Stats the package wraps and what it leaves
+  out: the three operations of the API, `api_GET` read as JSON, and `format`, `callback` and
+  the Data Set Download files as the documented choices that a caller cannot make. The
+  notes on what Quick Stats does but never documents stand in `docs/upstream/OBSERVED.md`,
+  each with its probe, and the tools' descriptions date none of them.
+  (https://github.com/xippios/sdk-usda-nass/issues/52, https://github.com/xippios/sdk-usda-nass/issues/89)
+- The refusal of filters with an unknown column or operator names the first such key, in
+  the order given, where it named every one. Its class `InvalidRequestError` is unchanged,
+  and the refusal of an unknown operator names the operators to use and ends with
+  `Nothing was sent.`. (https://github.com/xippios/sdk-core/issues/474,
+  https://github.com/xippios/sdk-usda-nass/issues/89)
+- Each code field of `QuickStatsRecord` declares by core's `NamedBy` the field beside it
+  that holds its name, `state_alpha`, `state_ansi` and `state_fips_code` by `state_name`,
+  `county_ansi` and `county_code` by `county_name`, `asd_code` by `asd_desc`,
+  `watershed_code` by `watershed_desc` and `country_code` by `country_name`. The answers
+  are unchanged, and `meta.names` takes no entry for a code whose name stands on its
+  record. (https://github.com/xippios/sdk-core/issues/478,
+  https://github.com/xippios/sdk-usda-nass/issues/89)
+- The client keeps the answers of `get_counts` and `api_GET` for 300 seconds in core's
+  response cache, beside the lists it keeps for a day, so a count, a query or a split
+  repeated within that time sends nothing and carries the time its answer was stored. A
+  body over the cache's bound of 8 MiB, a year of data among them, passes unstored.
+  (https://github.com/xippios/sdk-core/issues/474,
+  https://github.com/xippios/sdk-usda-nass/issues/89)
+- A cut answer of `usda_nass_get_data` names the filters that narrow the query in its note,
+  `year`, `state_alpha`, `agg_level_desc`, `statisticcat_desc` and `short_desc`, where it
+  said to narrow the query. The tool keeps 200 rows or 64 KB and takes no `offset`.
+  (https://github.com/xippios/sdk-usda-nass/issues/46)
+- The description of `usda_nass_get_data` states the most requests that one call spends,
+  retries counted: 2 requests in 8 attempts, and with `split_by_year` 23 requests in 92
+  attempts at the MCP server's 11 years and 41 requests in 164 attempts at the 20 years of
+  Python and HTTP. (https://github.com/xippios/sdk-core/issues/474,
+  https://github.com/xippios/sdk-usda-nass/issues/89)
+- The two errors that the package maps from Quick Stats' HTTP 400 name the request by its
+  method and path, `GET /api/api_GET/` for filters without a record and
+  `GET /api/get_param_values/` for a parameter answered with `no value`, and never its host
+  or its query. (https://github.com/xippios/sdk-usda-nass/issues/83)
+- A refusal of `get_data` after a count says what was sent: `QueryTooLarge` over the limit
+  says `The count was sent, and no record was asked for.` and, for a year of
+  `split_by_year`, `Only counts were sent, and no record was asked for.`, and the refusal of
+  `year__GE` alone over the split's ceiling says that the count of the range was sent and
+  no year was counted or fetched. The classes are unchanged, and upstream's own refusal of
+  a query as too large names the data request it refused, as before.
+  (https://github.com/xippios/sdk-core/issues/481,
+  https://github.com/xippios/sdk-usda-nass/issues/89)
+- A decimal without fractional digits is a JSON integer in the answers, `value_number`
+  `510000` where it read `510000.0`. (https://github.com/xippios/sdk-core/issues/478)
+- The description of `usda_nass_get_data` is its task's docstring before `Args:`, under
+  1,000 characters, and the text of each of its arguments stands in its input schema.
+  (https://github.com/xippios/sdk-core/issues/485)
+- The MCP server splits one `usda_nass_get_data` call into at most 11 years by default,
+  where it split 5, the most whose split stays within the about two dozen requests that one
+  tool call may spend, at most 23. `--split-years` still sets 1 to 20, and Python and HTTP
+  keep 20. (https://github.com/xippios/sdk-usda-nass/issues/89)
+- Every refusal of a call as given says `Nothing was sent.` after its first sentence, the
+  refusals of an unknown column, an unknown value of a packaged list and a year range of
+  `split_by_year` among them, and so does the MCP adapter's refusal of an argument. The
+  refusals' classes are unchanged. (https://github.com/xippios/sdk-core/issues/481)
+- `meta.retrieved_at` of `count_data` and `get_data` is the client's time of the answer,
+  the oldest where `get_data` assembles a count and its data, where it read the time the
+  result was built. (https://github.com/xippios/sdk-core/issues/479)
+- `get_data(split_by_year=True)` refuses a two-sided range over its ceiling in core's words,
+  naming the range, its years and the ceiling, and that nothing was sent, its class
+  `InvalidRequestError` unchanged. A request after the first that fails raises its error
+  naming the years answered before it, and the call returns nothing.
+  (https://github.com/xippios/sdk-core/issues/315,
+  https://github.com/xippios/sdk-usda-nass/issues/56)
+
+### Breaking
+
+- A packaged parameter's value is checked by core's check of a list: an integer given for
+  one of the nine packaged lists, whose values are text, is refused with
+  `InvalidRequestError` naming the text to pass, where it was an `UnknownCode`. A value
+  that the list lacks is refused as before. (https://github.com/xippios/sdk-core/issues/313)
+- `list_param_values` and `api.get_param_values` raise `InvalidRequestError`, 422 over HTTP,
+  for a parameter that no column of the packaged table holds, where they raised
+  `NotFoundError`. Quick Stats refuses such a call with HTTP 400 `no value`, and the error
+  names the parameter, the closest columns, as an unknown filter key's refusal does, and
+  the request. A column of the table that Quick Stats answered so would keep
+  `NotFoundError`, naming the column.
+  (https://github.com/xippios/sdk-usda-nass/issues/99)
+- The task `get_counts` is `count_data`, its MCP tool `usda_nass_count_data` and its route
+  `/usda-nass/count_data`, with no alias, so a call of `tasks.get_counts` or of the tool
+  `usda_nass_get_counts` fails. The verb `count_` names upstream's own count operation in
+  the family, and the wrapper `api.get_counts` keeps upstream's name of it.
+  (https://github.com/xippios/sdk-core/issues/474,
+  https://github.com/xippios/sdk-usda-nass/issues/89)
+- `get_data(split_by_year=True)` sums no yearly counts into `meta.total`: a two-sided range,
+  which Quick Stats counts as `year__GE` alone, answers with `meta.total` `None`, and
+  `year__GE` alone over the limit keeps upstream's count of the range, where both read the
+  yearly counts summed. A caller who needs the records' number reads `len(data)`.
+  (https://github.com/xippios/sdk-core/issues/474,
+  https://github.com/xippios/sdk-usda-nass/issues/89)
+- The package depends on `xippios-core~=0.5.0`, its extras likewise, is updated to
+  sdk-template v0.5.0 and applies conventions 1.30.
+  (https://github.com/xippios/sdk-usda-nass/issues/89)
+- `tasks.mcp_apply_options` takes the parsed options alone and returns nothing, the
+  signature of core's tool set, where it took the server too and returned it. A host that
+  applies the hooks of `mcp.build()` with the tool set's `option_defaults()` serves the
+  MCP server's ceiling as the entry point does.
+  (https://github.com/xippios/sdk-core/issues/476)
+- `QueryTooLarge` is a subclass of core's `xippios.core.QueryTooLarge`, which words its
+  message from the count and upstream's limit of 50,000 records a call, then what narrows
+  the query, while upstream's HTTP 413 names the request it refused, `GET /api/api_GET/`.
+  It takes `count`, `year` and `request` and no `limit`, and `errors.NARROW` holds the
+  advice for a whole query. (https://github.com/xippios/sdk-core/issues/317)
+- `tasks.split_ceiling()` and `tasks.set_split_ceiling(years)` are removed, so a call of
+  either fails, and core's `Ceiling` `tasks.SPLIT` holds the split's ceiling of 20 years in
+  their place, read as `tasks.SPLIT.value` and set with `tasks.SPLIT.set(years)`. Its
+  refusal of a ceiling outside 1 to 20 reads `the series ceiling, --split-years on the MCP
+  server, ...` in core's words, its class `InvalidRequestError` unchanged.
+  (https://github.com/xippios/sdk-core/issues/315,
+  https://github.com/xippios/sdk-usda-nass/issues/56)
+- `api.api_get` and `api.get_counts` return core's `Answer`, the parsed response as
+  `payload` beside `retrieved_at`, the time it arrived, where they returned the response
+  itself. They read through the client's `get_answer`, as `api.get_param_values` does.
+  (https://github.com/xippios/sdk-core/issues/479)
+- The two lists that the package derived from one year of national weekly rows leave,
+  `progress_stages` and `condition_categories` under `reference/` with
+  `params.DERIVED_LISTS`, since a package builds no list of its own. The packaged
+  `unit_desc` list holds each of their 16 stages and 5 categories, such as `PCT PLANTED`
+  and `PCT GOOD`, which `list_param_values("unit_desc")` lists. The reference refresh sends
+  9 requests where it sent 11. (https://github.com/xippios/sdk-core/issues/474,
+  https://github.com/xippios/sdk-usda-nass/issues/89)
+- `scripts/refresh_reference.py` writes the packaged lists, their provenance rows and
+  `columns.csv` and renders no module, so the names it set for the enums' classes and
+  members leave. Its options are those of core's frame, `--only <list> [<list> ...]` and
+  `--render-only`, which writes the provenance rows alone.
+  (https://github.com/xippios/sdk-core/issues/482,
+  https://github.com/xippios/sdk-usda-nass/issues/89)
+- `xippios.usda.nass.enums` leaves with its eleven `StrEnum` classes, nine of the packaged
+  lists and two of the derived ones, `StateAlpha`, `UnitDesc`, `ProgressStage` and the
+  rest, so an import of it fails. A filter takes upstream's text, which the tasks check
+  against the packaged lists without regard to case before a request:
+  `{"state_alpha": "IA", "unit_desc": "PCT PLANTED"}` in place of
+  `{"state_alpha": StateAlpha.IA, "unit_desc": ProgressStage.PCT_PLANTED}`, and
+  `list_param_values` lists the values. (https://github.com/xippios/sdk-core/issues/474,
+  https://github.com/xippios/sdk-usda-nass/issues/89)
+- The thirteen tasks that fixed filters over `api_GET` for the caller leave with their MCP
+  tools and their routes, by the boundary of a source package: `get_crop_progress`,
+  `get_crop_condition`, `get_county_yield`, `get_county_production`, `get_acreage`,
+  `get_acreage_forecasts`, `get_production_forecasts`, `get_production`,
+  `get_prices_received`, `get_census_farms`, `get_livestock_inventory`,
+  `get_milk_production` and `get_grain_stocks`. The query of each is one `get_data` call
+  with the same filters, which counts the records first and fills `meta.total`. Its records
+  come in upstream's order, where a slice sorted them, so a caller who needs an order sorts
+  them itself. (https://github.com/xippios/sdk-core/issues/474,
+  https://github.com/xippios/sdk-usda-nass/issues/89)
+- The nine projections that the slices returned leave `xippios.usda.nass.models`,
+  `CropProgressRecord`, `CountyEstimateRecord`, `AcreageRecord`, `CensusFarmsRecord`,
+  `ProductionRecord`, `PriceReceivedRecord`, `LivestockInventoryRecord`,
+  `MilkProductionRecord` and `GrainStocksRecord`, and so do the four value sets written for
+  the slices' arguments, `AreaStatistic`, `FarmStatistic`, `ProductionStatistic` and
+  `LivestockCommodity`. `QuickStatsRecord`, which `get_data` returns, carries every column
+  that a projection kept, with `cv_percent` as upstream prints it where a projection parsed
+  it into a number. A filter takes a statistic or a commodity as upstream's text, such as
+  `{"statisticcat_desc": "AREA PLANTED"}`. (https://github.com/xippios/sdk-core/issues/474,
+  https://github.com/xippios/sdk-usda-nass/issues/89)
+
 ## [0.3.0] - 2026-11-20
 
 ### Added
