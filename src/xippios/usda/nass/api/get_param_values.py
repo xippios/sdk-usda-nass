@@ -1,9 +1,11 @@
 """``GET /api/get_param_values``: every value a Quick Stats parameter can take.
 
-Reference: ``docs/upstream/api.md``, resource 2, which documents ``param`` alone; Quick
-Stats reads filters beside it and lists the values of the records that match them
-(``docs/upstream/OBSERVED.md``, "Filters narrow a list of values"). The payload is keyed by
-the parameter name: ``{"sector_desc": ["ANIMALS & PRODUCTS", "CROPS", ...]}``. An unknown parameter
+Reference: ``docs/upstream/api.md``, resource 2, which documents ``param`` alone. Beside it
+the recorded filters, each a column without an operator, narrow the list to the values of
+the records that match them, the empty list where none does (``docs/upstream/OBSERVED.md``,
+"Filters narrow a list of values"); a filter with an operator was not recorded and is sent
+as given. The payload is keyed by the parameter name:
+``{"sector_desc": ["ANIMALS & PRODUCTS", "CROPS", ...]}``. An unknown parameter
 (HTTP 400 ``{"<param>": ["no value"]}``) is mapped in ``_client.classify``. The client
 keeps an answer for a day (``_client.config.cache``), so the wrapper reads through
 ``AsyncClient.get_answer``, which parses the payload before the cache stores it and says

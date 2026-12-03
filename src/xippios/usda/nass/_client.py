@@ -92,12 +92,12 @@ def classify(response: httpx.Response) -> XippiosError | None:
     query"]}`` from filters that match no record a ``NotFoundError``, and HTTP 400
     ``{"<param>": ["no value"]}`` from ``get_param_values`` an ``InvalidRequestError`` naming
     the parameter where the packaged column table lacks it, else a ``NotFoundError`` naming
-    the column (``_no_value``). The fourth, HTTP 500 with the page of an outage for a
-    ``year`` that is no whole year, cannot be told from an outage, so it stays core's
-    ``UpstreamError`` after the client's retries, and the tasks refuse such a ``year``
-    before a request (``validate_filters``). Each error names the
-    request by core's ``request_description``, its method and path, never its host or its
-    query, which carries the key (conventions §5; sdk-core ADR-0030).
+    the column (``_no_value``). The fourth, HTTP 500 with the page of an outage, answered
+    ``year=20x2``, the one malformed value sent, and cannot be told from an outage, so it
+    stays core's ``UpstreamError`` after the client's retries, and the tasks refuse a
+    ``year`` that is no whole year before a request (``validate_filters``). Each error names
+    the request by core's ``request_description``, its method and path, never its host or
+    its query, which carries the key (conventions §5; sdk-core ADR-0030).
     """
     request = request_description(response)
     if response.status_code == 413:
