@@ -57,6 +57,8 @@ records = tasks.get_data(filters).data
 records[0].short_desc  # 'CORN - ACRES PLANTED'
 records[0].value, records[0].value_number  # '510,000', Decimal('510000'); JSON: 510000
 tasks.list_param_values("sector_desc").data  # ['ANIMALS & PRODUCTS', 'CROPS', ...]
+tasks.list_param_values("class_desc", filters={"commodity_desc": "CATTLE"}).data
+# ['(EXCL CALVES)', ..., 'INCL CALVES', ...]: the 48 classes of cattle
 tasks.list_columns().data[3].column  # 'commodity_desc', beside its definition; 39 in all
 ```
 
@@ -66,7 +68,10 @@ year, before anything is fetched. `list_columns` lists the 39 columns that a fil
 name, each with its dimension, its maximum length and its definition, from the package and
 without a request. `list_param_values` lists the values a filter can take, nine of the lists
 packaged and every other fetched live, and refuses a name that is no column before a
-request. The client keeps a count and the data for 300 seconds and a list fetched live for a
+request. With `filters`, which it checks as `count_data` checks them, it lists the values
+that Quick Stats gives beside them, fetched live for every column, and the empty list where
+no record matches (`docs/upstream/OBSERVED.md`, "Filters narrow a list of values"). The
+client keeps a count and the data for 300 seconds and a list fetched live for a
 day, so the same call within that time sends nothing, and a year that Quick Stats publishes
 within those 300 seconds reads as none until they pass.
 
@@ -74,9 +79,10 @@ within those 300 seconds reads as none until they pass.
 cannot serve them, when its filters bound the years as `year`, `year__GE` with
 `year__LE`, or `year__GE` alone up to the current UTC year; any other year filter, and a
 `year__GE` or `year__LE` past the current UTC year, is refused with
-`InvalidRequestError` before a call. Quick Stats keeps one bound on `year` per query: it
+`InvalidRequestError` before a call. Quick Stats keeps one of two bounds on `year`: it
 counts `year__GE` with `year__LE` as `year__GE` alone, and drops `year__GE` beside
-`year__LT` (`docs/upstream/OBSERVED.md`, "One bound on year a query"), so a two-sided year
+`year__LT` (`docs/upstream/OBSERVED.md`, "One bound on year a query"), so `count_data` and
+`get_data` without the split refuse two filters on `year` before a call, and a two-sided year
 range is served only by this split. That form is always split, every year counted before anything is fetched; `year`
 is counted and fetched once, and `year__GE` alone is counted first and split only over
 the limit. One call splits into at most 20 years in Python and over HTTP, and 11 by
@@ -106,7 +112,15 @@ naming the closest valid names, before anything is sent; it checks the value of 
 packaged parameter (`state_alpha`, `sector_desc`, `unit_desc`, ...) against its packaged
 list too and refuses an unknown one with `UnknownCode` before the call, since Quick Stats
 counts no records for it, and an integer for one with `InvalidRequestError`, since its list
-holds text.
+holds text. One column takes one filter: Quick Stats keeps one of two bounds on `year` and
+one of two on `week_ending` (`docs/upstream/OBSERVED.md`, "Two bounds on week_ending"), so
+two keys on one column, whatever their operators, are refused with `InvalidRequestError`
+before a call, those on `year` only where `get_data` does not split. A `year`, bare or with a
+comparison, takes a whole year, `2012` or `"2012"`: Quick Stats answers `year=20x2` with
+HTTP 500 and the page of an outage (`docs/upstream/OBSERVED.md`, "A malformed year: HTTP
+500"), which a caller cannot tell from an outage, so another value is refused with
+`InvalidRequestError` before a call. A key with `__` and no operator after it is
+refused as an unknown operator is.
 
 ## MCP
 
@@ -125,7 +139,8 @@ holds text.
 Tools are read-only and named `usda_nass_<verb>_<noun>`. Results are capped, at
 200 rows or 64 KB unless a tool has a cap of its own, with a note on how to see the rest:
 `usda_nass_list_param_values` returns up to 1,000 values, since its lists run longer than
-200 (`docs/upstream/OBSERVED.md`, "The lists' lengths"), and takes
+200 (`docs/upstream/OBSERVED.md`, "The lists' lengths"), takes `filters`, which narrow a
+list and which its note names, and takes
 `offset`, the values already shown, which continues a cut list from the package or the
 client's cache without a request. `usda_nass_get_data` keeps 200 rows or 64 KB, and its
 note names the filters that narrow a query; it takes no `offset`, since a continuation
@@ -147,7 +162,7 @@ exactly tasks.__all__, and tasks_write.__all__ where the package has write tasks
 | `get_counts` | `tasks.count_data(filters)` | `usda_nass_count_data` | alpha |
 | `api_GET` | `tasks.get_data(filters, split_by_year=)` | `usda_nass_get_data` | alpha |
 | none: the page [`param_define`](https://quickstats.nass.usda.gov/param_define) of the documentation, packaged | `tasks.list_columns()` | `usda_nass_list_columns` | alpha |
-| `get_param_values` | `tasks.list_param_values(param)` | `usda_nass_list_param_values` | alpha |
+| `get_param_values` | `tasks.list_param_values(param, filters=)` | `usda_nass_list_param_values` | alpha |
 
 0.4.0 serves the three tasks over an operation, where 0.3.0 served sixteen, as `## Scope`
 says, and `list_columns` comes with the release after it. 0.4.0 requires xippios-core 0.5.x

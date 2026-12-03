@@ -1,7 +1,9 @@
 """``GET /api/get_param_values``: every value a Quick Stats parameter can take.
 
-Reference: ``docs/upstream/api.md``, resource 2. The payload is keyed by the parameter
-name: ``{"sector_desc": ["ANIMALS & PRODUCTS", "CROPS", ...]}``. An unknown parameter
+Reference: ``docs/upstream/api.md``, resource 2, which documents ``param`` alone; Quick
+Stats reads filters beside it and lists the values of the records that match them
+(``docs/upstream/OBSERVED.md``, "Filters narrow a list of values"). The payload is keyed by
+the parameter name: ``{"sector_desc": ["ANIMALS & PRODUCTS", "CROPS", ...]}``. An unknown parameter
 (HTTP 400 ``{"<param>": ["no value"]}``) is mapped in ``_client.classify``. The client
 keeps an answer for a day (``_client.config.cache``), so the wrapper reads through
 ``AsyncClient.get_answer``, which parses the payload before the cache stores it and says
@@ -12,18 +14,23 @@ decision 5; conventions §4 and §6).
 from xippios.core import Answer, ValidationError
 
 from xippios.usda.nass._client import SOURCE, client
+from xippios.usda.nass.models import Filters
 
 __all__ = ["get_param_values"]
 
 
-async def get_param_values(param: str) -> Answer[list[str]]:
+async def get_param_values(param: str, filters: Filters | None = None) -> Answer[list[str]]:
     """Call ``get_param_values`` for one Quick Stats parameter.
 
     Args:
         param: A column's name, as ``list_columns`` answers it, e.g. ``"sector_desc"``.
+        filters: Column names, optionally suffixed with an operator, mapped to values, sent
+            after ``param``, e.g. ``{"commodity_desc": "CATTLE"}``; ``None`` sends ``param``
+            alone.
 
     Returns:
-        The values, in upstream order, e.g. ``["ANIMALS & PRODUCTS", "CROPS"]``, with
+        The values, in upstream order, e.g. ``["ANIMALS & PRODUCTS", "CROPS"]``, the empty
+        list for filters that match no record, with
         ``retrieved_at``, timezone-aware UTC: on a cache hit the time the answer was
         stored, else the time it arrived; a task's ``ResultMeta.retrieved_at``.
 
@@ -38,7 +45,7 @@ async def get_param_values(param: str) -> Answer[list[str]]:
     """
     answer = await client.get_answer(
         "/get_param_values/",
-        params={"param": param},
+        params={"param": param, **(filters or {})},
         parse=dict[str, list[str]],
         endpoint="get_param_values",
     )

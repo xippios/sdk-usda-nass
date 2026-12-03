@@ -10,6 +10,7 @@ through their declaration, ``codes(name)``; ``reference/README.md`` carries the 
 """
 
 import functools
+from collections.abc import Mapping
 
 from xippios.core import InvalidRequestError, PackagedCodes, PackagedList, closest
 
@@ -125,49 +126,133 @@ _REASON = (
     "answer a query without data gets, so the package refuses it before the call."
 )
 
+_YEAR = "year"
+"""The column whose value, bare or with a comparison, is a whole year."""
 
-def validate_filters(filters: Filters) -> dict[str, str | int]:
+_COMPARISONS = frozenset({"", "LE", "LT", "GT", "GE", "NE"})
+"""The operators of a ``year`` filter whose value is a year, the bare key among them; a
+pattern of ``__LIKE`` or ``__NOT_LIKE`` is no year and goes unchecked."""
+
+_ONE_OF_TWO = (
+    "Quick Stats keeps one of two bounds on year and one of two on week_ending, so the "
+    "package sends no two filters on one column."
+)
+"""Why two filters on one column are refused, in what the recordings show and no more
+(``docs/upstream/OBSERVED.md``, "One bound on year a query" and "Two bounds on
+week_ending"): no other pair was sent."""
+
+_A_RANGE_OF_YEARS = (
+    "For a range of years, call get_data with split_by_year=True (over MCP, the tool "
+    "usda_nass_get_data), or make one call for each year with year alone."
+)
+
+
+def _check_key(key: str, known: Mapping[str, str]) -> None:
+    """Refuse a key whose column the table lacks, or whose ``__`` no known operator follows."""
+    column, underscores, operator = key.partition("__")
+    if column not in known:
+        raise unknown_column(key, "Nothing was sent.")
+    if underscores and operator not in OPERATORS:
+        allowed = ", ".join(f"__{op}" for op in OPERATORS)
+        problem = f"unknown operator {operator!r}" if operator else "no operator after '__'"
+        raise InvalidRequestError(
+            f"{key!r}: {problem}; use one of {allowed}. Nothing was sent.", source=SOURCE
+        )
+
+
+def _check_one_a_column(filters: Filters, *, split_by_year: bool) -> None:
+    """Refuse a second filter on a column, the first such pair in the caller's order.
+
+    Quick Stats keeps one of two bounds on ``year`` and on ``week_ending``
+    (``docs/upstream/OBSERVED.md``, "One bound on year a query" and "Two bounds on
+    week_ending"), so it answers for another range than the one asked for. No other pair was
+    sent, and a pair on another column is refused alike, whatever its operators, since an
+    answer that cannot be told from a true one is the one this check keeps from the caller.
+    ``split_by_year`` leaves the filters on ``year`` to ``get_data``'s split, which reads its
+    three forms itself.
+    """
+    first: dict[str, str] = {}
+    for key in filters:
+        column = key.partition("__")[0]
+        if split_by_year and column == _YEAR:
+            continue
+        if column not in first:
+            first[column] = key
+            continue
+        advice = _A_RANGE_OF_YEARS if column == _YEAR else f"Give one filter on {column!r}."
+        raise InvalidRequestError(
+            f"{first[column]!r} and {key!r} are two filters on the column {column!r}. Nothing "
+            f"was sent. {_ONE_OF_TWO} {advice}",
+            source=SOURCE,
+        )
+
+
+def _check_year(key: str, value: object) -> None:
+    """Refuse a ``year``, bare or with a comparison, whose value is no whole year.
+
+    Quick Stats answered ``year=20x2`` with HTTP 500 and the page of an outage
+    (``docs/upstream/OBSERVED.md``, "A malformed year: HTTP 500"), which a caller cannot tell
+    from an outage and the client sends four times, and no other malformed value was sent,
+    so the check is the package's own. A whole year is an integer or a text of digits alone,
+    ``2012`` or ``"2012"``, sent as given.
+    """
+    text = str(value)
+    if isinstance(value, bool) or not (text.isascii() and text.isdigit()):
+        raise InvalidRequestError(
+            f"{key}={value!r} is not a whole year. Nothing was sent. Give the year in digits, "
+            f"e.g. {key}=2012.",
+            source=SOURCE,
+        )
+
+
+def validate_filters(filters: Filters, *, split_by_year: bool = False) -> dict[str, str | int]:
     """Check the filters against the packaged column table and lists before calling upstream.
 
     Quick Stats ignores unknown column names, so a misspelt key would silently query the
-    whole database, and counts no records for an unknown value, the answer a query
-    without data gets (``docs/upstream/OBSERVED.md``, "An unknown column is ignored" and
-    "An unknown value counts 0"). A key is ``<column>`` or ``<column>__<OPERATOR>``. The value of a
-    bare key that names a packaged parameter (``PACKAGED_PARAMS``) must be in its
-    packaged list, compared without regard to case as Quick Stats compares it; a key
-    with an operator is checked as a key only. Every value is sent as given.
+    whole database, counts no records for an unknown value of a column, ``state_alpha=XX``
+    say, the answer a query without data gets, keeps one of two bounds on ``year`` and on
+    ``week_ending``, and answers ``year=20x2`` with HTTP 500, the answer of an outage
+    (``docs/upstream/OBSERVED.md``, "An unknown column is ignored", "An unknown value counts
+    0", "One bound on year a query", "Two bounds on week_ending" and "A malformed year: HTTP
+    500"). A key is ``<column>`` or ``<column>__<OPERATOR>``, and one column takes one key.
+    The value of a bare key that names a packaged parameter (``PACKAGED_PARAMS``) must be in
+    its packaged list, compared without regard to case as Quick Stats compares it, and the
+    value of ``year``, bare or with a comparison, must be a whole year; a key with another
+    operator is checked as a key only. Every value is sent as given. The keys are checked
+    first, then the columns, then the values, each in the caller's order.
 
     Args:
         filters: The query parameters as the caller gave them.
+        split_by_year: ``True`` leaves the filters on ``year`` to ``get_data``'s split, which
+            takes ``year__GE`` with ``year__LE`` and refuses the other pairs itself.
 
     Returns:
         The filters as a plain dict, unchanged.
 
     Raises:
         InvalidRequestError: Naming the first key, in the caller's order, whose column is
-            unknown, with the closest valid names, or whose operator is, with the operators
-            to use, then that nothing was sent: one refusal names the first problem
-            (conventions §5); or, when the keys are known, for a packaged parameter given an
-            integer, since every packaged list holds text: core's check names the text
-            codes to pass.
-        UnknownCode: When the keys are known, for the first packaged parameter whose
-            value its packaged list lacks, naming the list, its fetch date, that nothing
-            was sent and the closest known values, or pointing at ``list_param_values``
-            (the MCP tool ``usda_nass_list_param_values``) when none is close.
+            unknown, with the closest valid names, or whose operator is unknown or missing
+            after ``__``, with the operators to use, then that nothing was sent: one refusal
+            names the first problem (conventions §5); when the keys are known, for the first
+            key on a column that an earlier key names, with what Quick Stats does with two
+            bounds and, for ``year``, ``split_by_year``; when the columns are, for a ``year``
+            that is no whole year, or a packaged parameter given an integer, since every
+            packaged list holds text: core's check names the text codes to pass.
+        UnknownCode: When the keys and the columns are known, for the first packaged
+            parameter whose value its packaged list lacks, naming the list, its fetch date,
+            that nothing was sent and the closest known values, or pointing at
+            ``list_param_values`` (the MCP tool ``usda_nass_list_param_values``) when none
+            is close.
     """
     known = _column_names()
     for key in filters:
-        column, _, operator = key.partition("__")
-        if column not in known:
-            raise unknown_column(key, "Nothing was sent.")
-        if operator and operator not in OPERATORS:
-            allowed = ", ".join(f"__{op}" for op in OPERATORS)
-            raise InvalidRequestError(
-                f"{key!r}: unknown operator {operator!r}; use one of {allowed}. Nothing was sent.",
-                source=SOURCE,
-            )
+        _check_key(key, known)
+    _check_one_a_column(filters, split_by_year=split_by_year)
     for key, value in filters.items():
-        if key in PACKAGED_PARAMS:
+        column, _, operator = key.partition("__")
+        if column == _YEAR and operator in _COMPARISONS:
+            _check_year(key, value)
+        elif key in PACKAGED_PARAMS:
             # The caller's spelling is sent; the refusal names the closest known values in
             # their canonical spelling, or points at the list's lookup when none is close.
             codes(key).check(

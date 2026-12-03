@@ -22,7 +22,8 @@ src/xippios/usda/nass/
                      value set written by hand
   api/api_get.py     api_GET, the records for a set of filters, core's Answer
   api/get_counts.py  get_counts, the count of a set of filters, core's Answer
-  api/get_param_values.py  get_param_values, the values of one parameter, core's Answer
+  api/get_param_values.py  get_param_values, the values of one parameter, beside the
+                     filters where given, core's Answer
   tasks.py           count_data, get_data, list_columns and list_param_values; SPLIT,
                      core's Ceiling of the split by year, with its two option hooks for
                      --split-years
