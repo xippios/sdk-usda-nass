@@ -112,9 +112,9 @@ naming the closest valid names, before anything is sent; it checks the value of 
 packaged parameter (`commodity_desc`, `state_alpha`, `unit_desc`, ...) against its packaged
 list too and refuses an unknown one with `UnknownCode` before the call, `CORN` named for
 `CORNN`, since Quick Stats counts no records for it, and an integer for one with
-`InvalidRequestError`, since its list holds text. A key with an operator is checked as a key
-only, so a value newer than its packaged list is sent with one, `commodity_desc__LIKE` for a
-new commodity say. One column takes one filter: Quick Stats keeps one of two bounds on `year` and
+`InvalidRequestError`, since its list holds text. The value of a packaged parameter given
+with an operator, such as `commodity_desc__LIKE`, is not checked against its list, the way to
+a value newer than the list. One column takes one filter: Quick Stats keeps one of two bounds on `year` and
 one of two on `week_ending` (`docs/upstream/OBSERVED.md`, "Two bounds on week_ending"), so
 two keys on one column, whatever their operators, are refused with `InvalidRequestError`
 before a call, those on `year` only where `get_data` does not split. A `year`, bare or with a

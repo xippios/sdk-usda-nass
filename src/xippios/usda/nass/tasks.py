@@ -208,10 +208,11 @@ async def count_data_async(filters: Filters) -> Result[int]:
             the closest known values (``"CORNN"``: ``"CORN"``), or pointing at
             ``list_param_values`` (the tool ``usda_nass_list_param_values``) when none is
             close, and an integer for one raises ``InvalidRequestError`` before anything is
-            sent, since its list holds text. A key with an operator is sent unchecked, the
-            way to a value newer than the list, ``commodity_desc__LIKE`` for a new
-            commodity say. ``list_columns`` (the tool ``usda_nass_list_columns``) lists every column
-            with its definition. Columns are the What, Where and When dimensions, for example
+            sent, since its list holds text. The value of a packaged parameter given with an
+            operator, ``commodity_desc__LIKE`` say, is not checked against its list, the way
+            to a value newer than the list. ``list_columns`` (the tool
+            ``usda_nass_list_columns``) lists every column with its definition. Columns are
+            the What, Where and When dimensions, for example
             ``commodity_desc`` (``"CORN"``), ``statisticcat_desc`` (``"AREA PLANTED"``),
             ``agg_level_desc`` (``"STATE"``, ``"COUNTY"``), ``state_alpha`` (``"VA"``),
             ``year`` (``2012``), ``freq_desc`` (``"ANNUAL"``). Operators are suffixes:
@@ -416,8 +417,9 @@ async def get_data_async(
             ``UnknownCode`` naming the list, its fetch date and the closest known values,
             or pointing at ``list_param_values`` (the tool ``usda_nass_list_param_values``)
             when none is close, and an integer for one raises ``InvalidRequestError``,
-            since its list holds text; a key with an operator, ``commodity_desc__LIKE``
-            say, is sent unchecked, the way to a value newer than the list. A query that
+            since its list holds text; the value of a packaged parameter given with an
+            operator, ``commodity_desc__LIKE`` say, is not checked against its list, the
+            way to a value newer than the list. A query that
             stays well under the limit names the commodity, the statistic, the level and
             the time, e.g.
             ``{"commodity_desc": "CORN", "statisticcat_desc": "AREA PLANTED",
