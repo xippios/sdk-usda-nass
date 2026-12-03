@@ -1,7 +1,7 @@
 """Refresh the packaged reference data from upstream (``/refresh-reference-data``).
 
 The script declares its lists to core's frame, ``xippios.core.refresh``, in one ``Lists``
-(sdk-core ADR-0062): the column table and one ``Listed`` per parameter list, the nine of
+(sdk-core ADR-0062): the column table and one ``Listed`` per parameter list, the ten of
 ``PACKAGED_PARAMS``, each fetched by one ``get_param_values`` call through the layer-1
 wrapper (never the task, which would answer from the package) and stamped with the
 wrapper's ``retrieved_at``, its values as records of one field named by the parameter
@@ -20,8 +20,9 @@ Stats endpoint takes it::
 
     uv run python scripts/refresh_reference.py
 
-A full run sends 9 requests, one ``get_param_values`` per packaged parameter, each sent
-once with no retry; Quick Stats reports no quota left (``QUOTA_HEADER``). The frame's
+A full run sends 10 requests, one ``get_param_values`` per packaged parameter, each sent
+once with no retry, and stops at the first that fails, after printing the requests sent,
+with nothing written; Quick Stats reports no quota left (``QUOTA_HEADER``). The frame's
 ``--only <list> [<list> ...]`` fetches the named lists alone and keeps every other file, so
 ``--only columns``, run after each refresh of the snapshot, sends no request and takes no
 key. Its ``--render-only`` writes the provenance rows from the packaged files without a
@@ -207,7 +208,7 @@ LISTS = Lists(
     client=client,
     quota_header=QUOTA_HEADER,
 )
-"""The column table and the nine parameter lists as the frame fetches and writes them, none
+"""The column table and the ten parameter lists as the frame fetches and writes them, none
 with an enum (sdk-core ADR-0062)."""
 
 

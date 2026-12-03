@@ -1,0 +1,1408 @@
+{
+  "param": "commodity_desc",
+  "endpoint": "get_param_values",
+  "fetched": "2026-10-28T15:10:01Z",
+  "records": [
+    {
+      "commodity_desc": "AG LAND"
+    },
+    {
+      "commodity_desc": "AG SERVICES"
+    },
+    {
+      "commodity_desc": "AG SERVICES & RENT"
+    },
+    {
+      "commodity_desc": "ALCOHOL COPRODUCTS"
+    },
+    {
+      "commodity_desc": "ALMONDS"
+    },
+    {
+      "commodity_desc": "ALPACAS"
+    },
+    {
+      "commodity_desc": "AMARANTH"
+    },
+    {
+      "commodity_desc": "ANIMAL PRODUCTS, OTHER"
+    },
+    {
+      "commodity_desc": "ANIMAL SECTOR"
+    },
+    {
+      "commodity_desc": "ANIMAL TOTALS"
+    },
+    {
+      "commodity_desc": "ANIMALS, OTHER"
+    },
+    {
+      "commodity_desc": "ANNUAL PPI"
+    },
+    {
+      "commodity_desc": "APPLES"
+    },
+    {
+      "commodity_desc": "APRICOTS"
+    },
+    {
+      "commodity_desc": "AQUACULTURE TOTALS"
+    },
+    {
+      "commodity_desc": "AQUACULTURE, OTHER"
+    },
+    {
+      "commodity_desc": "AQUATIC PLANTS"
+    },
+    {
+      "commodity_desc": "ARONIA BERRIES"
+    },
+    {
+      "commodity_desc": "ARTICHOKES"
+    },
+    {
+      "commodity_desc": "ASPARAGUS"
+    },
+    {
+      "commodity_desc": "ASSETS"
+    },
+    {
+      "commodity_desc": "AUTOMOBILES"
+    },
+    {
+      "commodity_desc": "AUTOS"
+    },
+    {
+      "commodity_desc": "AVOCADOS"
+    },
+    {
+      "commodity_desc": "BAITFISH"
+    },
+    {
+      "commodity_desc": "BANANAS"
+    },
+    {
+      "commodity_desc": "BAREROOT HERBACEOUS PERENNIALS"
+    },
+    {
+      "commodity_desc": "BARLEY"
+    },
+    {
+      "commodity_desc": "BASIL"
+    },
+    {
+      "commodity_desc": "BEANS"
+    },
+    {
+      "commodity_desc": "BEDDING PLANT TOTALS"
+    },
+    {
+      "commodity_desc": "BEDDING PLANTS, ANNUAL"
+    },
+    {
+      "commodity_desc": "BEDDING PLANTS, HERBACEOUS PERENNIAL"
+    },
+    {
+      "commodity_desc": "BEEF"
+    },
+    {
+      "commodity_desc": "BEESWAX"
+    },
+    {
+      "commodity_desc": "BEETS"
+    },
+    {
+      "commodity_desc": "BERRIES, OTHER"
+    },
+    {
+      "commodity_desc": "BERRY TOTALS"
+    },
+    {
+      "commodity_desc": "BETEL NUTS"
+    },
+    {
+      "commodity_desc": "BISON"
+    },
+    {
+      "commodity_desc": "BITTERMELON"
+    },
+    {
+      "commodity_desc": "BLACKBERRIES"
+    },
+    {
+      "commodity_desc": "BLUEBERRIES"
+    },
+    {
+      "commodity_desc": "BOATS"
+    },
+    {
+      "commodity_desc": "BOYSENBERRIES"
+    },
+    {
+      "commodity_desc": "BREADFRUIT"
+    },
+    {
+      "commodity_desc": "BROCCOLI"
+    },
+    {
+      "commodity_desc": "BRUSSELS SPROUTS"
+    },
+    {
+      "commodity_desc": "BUCKWHEAT"
+    },
+    {
+      "commodity_desc": "BUILDING MATERIALS"
+    },
+    {
+      "commodity_desc": "BUILDINGS"
+    },
+    {
+      "commodity_desc": "BULBS & CORMS & RHIZOMES & TUBERS"
+    },
+    {
+      "commodity_desc": "BULBS & ROOTS"
+    },
+    {
+      "commodity_desc": "BUSINESS ACTIVITY"
+    },
+    {
+      "commodity_desc": "BUTTER"
+    },
+    {
+      "commodity_desc": "BUTTERMILK"
+    },
+    {
+      "commodity_desc": "CABBAGE"
+    },
+    {
+      "commodity_desc": "CACAO"
+    },
+    {
+      "commodity_desc": "CACTI & SUCCULENTS"
+    },
+    {
+      "commodity_desc": "CAKE & MEAL"
+    },
+    {
+      "commodity_desc": "CAMELINA"
+    },
+    {
+      "commodity_desc": "CANEBERRIES"
+    },
+    {
+      "commodity_desc": "CANOLA"
+    },
+    {
+      "commodity_desc": "CARABAO"
+    },
+    {
+      "commodity_desc": "CARROTS"
+    },
+    {
+      "commodity_desc": "CASH RECEIPT TOTALS"
+    },
+    {
+      "commodity_desc": "CASSAVA"
+    },
+    {
+      "commodity_desc": "CATTLE"
+    },
+    {
+      "commodity_desc": "CAULIFLOWER"
+    },
+    {
+      "commodity_desc": "CCC LOANS"
+    },
+    {
+      "commodity_desc": "CELERY"
+    },
+    {
+      "commodity_desc": "CHAIN SAWS"
+    },
+    {
+      "commodity_desc": "CHEESE"
+    },
+    {
+      "commodity_desc": "CHEMICAL TOTALS"
+    },
+    {
+      "commodity_desc": "CHEMICALS, OTHER"
+    },
+    {
+      "commodity_desc": "CHERIMOYAS"
+    },
+    {
+      "commodity_desc": "CHERRIES"
+    },
+    {
+      "commodity_desc": "CHESTNUTS"
+    },
+    {
+      "commodity_desc": "CHICKENS"
+    },
+    {
+      "commodity_desc": "CHICKPEAS"
+    },
+    {
+      "commodity_desc": "CHICORY"
+    },
+    {
+      "commodity_desc": "CHIRONJAS"
+    },
+    {
+      "commodity_desc": "CHIVES"
+    },
+    {
+      "commodity_desc": "CHUKARS"
+    },
+    {
+      "commodity_desc": "CILANTRO"
+    },
+    {
+      "commodity_desc": "CITRONS"
+    },
+    {
+      "commodity_desc": "CITRUS TOTALS"
+    },
+    {
+      "commodity_desc": "CITRUS, OTHER"
+    },
+    {
+      "commodity_desc": "COCONUTS"
+    },
+    {
+      "commodity_desc": "COFFEE"
+    },
+    {
+      "commodity_desc": "COFFEE DEPULPERS"
+    },
+    {
+      "commodity_desc": "COFFEE DRYERS"
+    },
+    {
+      "commodity_desc": "COFFEE WASHERS"
+    },
+    {
+      "commodity_desc": "COLD STORAGE CAPACITY"
+    },
+    {
+      "commodity_desc": "COMMODITY TOTALS"
+    },
+    {
+      "commodity_desc": "COMPUTERS"
+    },
+    {
+      "commodity_desc": "CONSUMER PRICE INDEX"
+    },
+    {
+      "commodity_desc": "CORIANDER"
+    },
+    {
+      "commodity_desc": "CORN"
+    },
+    {
+      "commodity_desc": "COTTON"
+    },
+    {
+      "commodity_desc": "CRAMBE"
+    },
+    {
+      "commodity_desc": "CRANBERRIES"
+    },
+    {
+      "commodity_desc": "CREAM"
+    },
+    {
+      "commodity_desc": "CROP SECTOR"
+    },
+    {
+      "commodity_desc": "CROP TOTALS"
+    },
+    {
+      "commodity_desc": "CROPS, OTHER"
+    },
+    {
+      "commodity_desc": "CRUDE PINE GUM"
+    },
+    {
+      "commodity_desc": "CRUSTACEANS"
+    },
+    {
+      "commodity_desc": "CUCUMBERS"
+    },
+    {
+      "commodity_desc": "CURRANTS"
+    },
+    {
+      "commodity_desc": "CUT CHRISTMAS TREES"
+    },
+    {
+      "commodity_desc": "CUT CHRISTMAS TREES & SHORT TERM WOODY TREES"
+    },
+    {
+      "commodity_desc": "CUT CULTIVATED GREENS"
+    },
+    {
+      "commodity_desc": "CUT FLOWERS"
+    },
+    {
+      "commodity_desc": "CUT FLOWERS & CUT CULTIVATED GREENS"
+    },
+    {
+      "commodity_desc": "DAIKON"
+    },
+    {
+      "commodity_desc": "DAIRY PRODUCT TOTALS"
+    },
+    {
+      "commodity_desc": "DAIRY PRODUCTS, OTHER"
+    },
+    {
+      "commodity_desc": "DASHEENS"
+    },
+    {
+      "commodity_desc": "DATES"
+    },
+    {
+      "commodity_desc": "DEBT"
+    },
+    {
+      "commodity_desc": "DECIDUOUS FLOWERING TREES"
+    },
+    {
+      "commodity_desc": "DECIDUOUS SHADE TREES"
+    },
+    {
+      "commodity_desc": "DECIDUOUS SHRUBS"
+    },
+    {
+      "commodity_desc": "DEER"
+    },
+    {
+      "commodity_desc": "DEPRECIATION"
+    },
+    {
+      "commodity_desc": "DILL"
+    },
+    {
+      "commodity_desc": "DRAGON FRUIT"
+    },
+    {
+      "commodity_desc": "DUCKS"
+    },
+    {
+      "commodity_desc": "EGGPLANT"
+    },
+    {
+      "commodity_desc": "EGGS"
+    },
+    {
+      "commodity_desc": "ELDERBERRIES"
+    },
+    {
+      "commodity_desc": "ELECTRICITY"
+    },
+    {
+      "commodity_desc": "ELK"
+    },
+    {
+      "commodity_desc": "EMERGENCY ELECTRIC GENERATORS"
+    },
+    {
+      "commodity_desc": "EMMER & SPELT"
+    },
+    {
+      "commodity_desc": "EMUS"
+    },
+    {
+      "commodity_desc": "ENERGY"
+    },
+    {
+      "commodity_desc": "EQUINE"
+    },
+    {
+      "commodity_desc": "EQUIPMENT, OTHER"
+    },
+    {
+      "commodity_desc": "ESCAROLE & ENDIVE"
+    },
+    {
+      "commodity_desc": "EVERGREENS, BROADLEAF"
+    },
+    {
+      "commodity_desc": "EVERGREENS, CONIFEROUS"
+    },
+    {
+      "commodity_desc": "EXPENSE TOTALS"
+    },
+    {
+      "commodity_desc": "EXPENSES, OTHER"
+    },
+    {
+      "commodity_desc": "FACILITIES & EQUIPMENT"
+    },
+    {
+      "commodity_desc": "FARM BY-PRODUCTS & WASTE"
+    },
+    {
+      "commodity_desc": "FARM OPERATIONS"
+    },
+    {
+      "commodity_desc": "FARM SECTOR"
+    },
+    {
+      "commodity_desc": "FEED"
+    },
+    {
+      "commodity_desc": "FEED GRAINS"
+    },
+    {
+      "commodity_desc": "FEED GRAINS & HAY"
+    },
+    {
+      "commodity_desc": "FEED PRICE RATIO"
+    },
+    {
+      "commodity_desc": "FERTILIZER"
+    },
+    {
+      "commodity_desc": "FERTILIZER & CHEMICAL TOTALS"
+    },
+    {
+      "commodity_desc": "FERTILIZER TOTALS"
+    },
+    {
+      "commodity_desc": "FERTILIZER, MIXED"
+    },
+    {
+      "commodity_desc": "FERTILIZER, OTHER"
+    },
+    {
+      "commodity_desc": "FIELD CROP & VEGETABLE TOTALS"
+    },
+    {
+      "commodity_desc": "FIELD CROP TOTALS"
+    },
+    {
+      "commodity_desc": "FIELD CROPS & VEGETABLES, OTHER"
+    },
+    {
+      "commodity_desc": "FIELD CROPS, OTHER"
+    },
+    {
+      "commodity_desc": "FIELDWORK"
+    },
+    {
+      "commodity_desc": "FIGS"
+    },
+    {
+      "commodity_desc": "FISH"
+    },
+    {
+      "commodity_desc": "FISH & GIANT CLAMS"
+    },
+    {
+      "commodity_desc": "FLAXSEED"
+    },
+    {
+      "commodity_desc": "FLORICULTURE TOTALS"
+    },
+    {
+      "commodity_desc": "FLORICULTURE, OTHER"
+    },
+    {
+      "commodity_desc": "FLOUR"
+    },
+    {
+      "commodity_desc": "FLOWER SEEDS"
+    },
+    {
+      "commodity_desc": "FLOWERING PLANTS, POTTED"
+    },
+    {
+      "commodity_desc": "FOLIAGE PLANTS"
+    },
+    {
+      "commodity_desc": "FOOD COMMODITIES"
+    },
+    {
+      "commodity_desc": "FOOD CROP TOTALS"
+    },
+    {
+      "commodity_desc": "FOOD CROP, OTHER"
+    },
+    {
+      "commodity_desc": "FOOD FISH"
+    },
+    {
+      "commodity_desc": "FOOD GRAINS"
+    },
+    {
+      "commodity_desc": "FRUIT & NUT PLANTS"
+    },
+    {
+      "commodity_desc": "FRUIT & TREE NUT TOTALS"
+    },
+    {
+      "commodity_desc": "FRUIT & TREE NUTS, OTHER"
+    },
+    {
+      "commodity_desc": "FRUIT BEARING TREES"
+    },
+    {
+      "commodity_desc": "FRUIT TOTALS"
+    },
+    {
+      "commodity_desc": "FRUIT, OTHER"
+    },
+    {
+      "commodity_desc": "FUELS"
+    },
+    {
+      "commodity_desc": "FUMIGANTS"
+    },
+    {
+      "commodity_desc": "FUNGICIDES"
+    },
+    {
+      "commodity_desc": "FUNGICIDES & OTHER"
+    },
+    {
+      "commodity_desc": "GADO"
+    },
+    {
+      "commodity_desc": "GARLIC"
+    },
+    {
+      "commodity_desc": "GEESE"
+    },
+    {
+      "commodity_desc": "GINGER ROOT"
+    },
+    {
+      "commodity_desc": "GINSENG"
+    },
+    {
+      "commodity_desc": "GOATS"
+    },
+    {
+      "commodity_desc": "GOOSEBERRIES"
+    },
+    {
+      "commodity_desc": "GOURDS"
+    },
+    {
+      "commodity_desc": "GOVT PROGRAM TOTALS"
+    },
+    {
+      "commodity_desc": "GOVT PROGRAMS"
+    },
+    {
+      "commodity_desc": "GRAIN"
+    },
+    {
+      "commodity_desc": "GRAIN STORAGE CAPACITY"
+    },
+    {
+      "commodity_desc": "GRAPEFRUIT"
+    },
+    {
+      "commodity_desc": "GRAPES"
+    },
+    {
+      "commodity_desc": "GRASSES"
+    },
+    {
+      "commodity_desc": "GRASSES & LEGUMES TOTALS"
+    },
+    {
+      "commodity_desc": "GRASSES & LEGUMES, OTHER"
+    },
+    {
+      "commodity_desc": "GREASE"
+    },
+    {
+      "commodity_desc": "GREENS"
+    },
+    {
+      "commodity_desc": "GROWING MEDIA"
+    },
+    {
+      "commodity_desc": "GUAR"
+    },
+    {
+      "commodity_desc": "GUAVAS"
+    },
+    {
+      "commodity_desc": "GUINEAS"
+    },
+    {
+      "commodity_desc": "HAY"
+    },
+    {
+      "commodity_desc": "HAY & HAYLAGE"
+    },
+    {
+      "commodity_desc": "HAYLAGE"
+    },
+    {
+      "commodity_desc": "HAZELNUTS"
+    },
+    {
+      "commodity_desc": "HEMP"
+    },
+    {
+      "commodity_desc": "HERBICIDES"
+    },
+    {
+      "commodity_desc": "HERBS"
+    },
+    {
+      "commodity_desc": "HERBS & SPICES"
+    },
+    {
+      "commodity_desc": "HOGS"
+    },
+    {
+      "commodity_desc": "HONEY"
+    },
+    {
+      "commodity_desc": "HOPS"
+    },
+    {
+      "commodity_desc": "HORSERADISH"
+    },
+    {
+      "commodity_desc": "HORTICULTURE TOTALS"
+    },
+    {
+      "commodity_desc": "HORTICULTURE, OTHER"
+    },
+    {
+      "commodity_desc": "ICE CREAM"
+    },
+    {
+      "commodity_desc": "IMPROVEMENT & CONSTRUCTION"
+    },
+    {
+      "commodity_desc": "INCOME, FARM-RELATED"
+    },
+    {
+      "commodity_desc": "INCOME, NET CASH FARM"
+    },
+    {
+      "commodity_desc": "INSECTICIDES"
+    },
+    {
+      "commodity_desc": "INTEREST"
+    },
+    {
+      "commodity_desc": "INTERNET"
+    },
+    {
+      "commodity_desc": "IRRIGATION ORGANIZATIONS"
+    },
+    {
+      "commodity_desc": "JICAMA"
+    },
+    {
+      "commodity_desc": "JOJOBA"
+    },
+    {
+      "commodity_desc": "K-EARLY CITRUS"
+    },
+    {
+      "commodity_desc": "KAVA"
+    },
+    {
+      "commodity_desc": "KIWIFRUIT"
+    },
+    {
+      "commodity_desc": "KUMQUATS"
+    },
+    {
+      "commodity_desc": "LABOR"
+    },
+    {
+      "commodity_desc": "LAMB & MUTTON"
+    },
+    {
+      "commodity_desc": "LAND AREA"
+    },
+    {
+      "commodity_desc": "LANDLORDS"
+    },
+    {
+      "commodity_desc": "LARD"
+    },
+    {
+      "commodity_desc": "LAUPELE"
+    },
+    {
+      "commodity_desc": "LEGUMES"
+    },
+    {
+      "commodity_desc": "LEMONS"
+    },
+    {
+      "commodity_desc": "LEMONS & LIMES"
+    },
+    {
+      "commodity_desc": "LENTILS"
+    },
+    {
+      "commodity_desc": "LETTUCE"
+    },
+    {
+      "commodity_desc": "LIMES"
+    },
+    {
+      "commodity_desc": "LIVESTOCK TOTALS"
+    },
+    {
+      "commodity_desc": "LIVESTOCK, OTHER"
+    },
+    {
+      "commodity_desc": "LLAMAS"
+    },
+    {
+      "commodity_desc": "LOGANBERRIES"
+    },
+    {
+      "commodity_desc": "LONGAN"
+    },
+    {
+      "commodity_desc": "LOTUS ROOT"
+    },
+    {
+      "commodity_desc": "LYCHEES"
+    },
+    {
+      "commodity_desc": "MACADAMIAS"
+    },
+    {
+      "commodity_desc": "MACHINERY"
+    },
+    {
+      "commodity_desc": "MACHINERY TOTALS"
+    },
+    {
+      "commodity_desc": "MACHINERY, OTHER"
+    },
+    {
+      "commodity_desc": "MANGOES"
+    },
+    {
+      "commodity_desc": "MAPLE SYRUP"
+    },
+    {
+      "commodity_desc": "MEAL"
+    },
+    {
+      "commodity_desc": "MEDICINE & DRUGS"
+    },
+    {
+      "commodity_desc": "MELLORINE"
+    },
+    {
+      "commodity_desc": "MELONS"
+    },
+    {
+      "commodity_desc": "MICROGREENS"
+    },
+    {
+      "commodity_desc": "MILK"
+    },
+    {
+      "commodity_desc": "MILK COOLERS"
+    },
+    {
+      "commodity_desc": "MILKING MACHINES"
+    },
+    {
+      "commodity_desc": "MILLET"
+    },
+    {
+      "commodity_desc": "MILLFEED"
+    },
+    {
+      "commodity_desc": "MINK"
+    },
+    {
+      "commodity_desc": "MINT"
+    },
+    {
+      "commodity_desc": "MISCANTHUS"
+    },
+    {
+      "commodity_desc": "MOHAIR"
+    },
+    {
+      "commodity_desc": "MOLLUSKS"
+    },
+    {
+      "commodity_desc": "MOUNTAIN APPLES"
+    },
+    {
+      "commodity_desc": "MULBERRIES"
+    },
+    {
+      "commodity_desc": "MUSHROOM SPAWN"
+    },
+    {
+      "commodity_desc": "MUSHROOMS"
+    },
+    {
+      "commodity_desc": "MUSTARD"
+    },
+    {
+      "commodity_desc": "NECTARINES"
+    },
+    {
+      "commodity_desc": "NITROGEN"
+    },
+    {
+      "commodity_desc": "NON-CITRUS FRUIT & TREE NUTS TOTALS"
+    },
+    {
+      "commodity_desc": "NON-CITRUS TOTALS"
+    },
+    {
+      "commodity_desc": "NON-CITRUS, OTHER"
+    },
+    {
+      "commodity_desc": "NONFARM SECTOR"
+    },
+    {
+      "commodity_desc": "NURSERY & FLORICULTURE TOTALS"
+    },
+    {
+      "commodity_desc": "NURSERY TOTALS"
+    },
+    {
+      "commodity_desc": "NURSERY, OTHER"
+    },
+    {
+      "commodity_desc": "OATS"
+    },
+    {
+      "commodity_desc": "OIL"
+    },
+    {
+      "commodity_desc": "OIL-BEARING CROPS"
+    },
+    {
+      "commodity_desc": "OKRA"
+    },
+    {
+      "commodity_desc": "OLIVES"
+    },
+    {
+      "commodity_desc": "ONIONS"
+    },
+    {
+      "commodity_desc": "OPERATORS"
+    },
+    {
+      "commodity_desc": "OPERATORS, FIRST FOUR OPERATORS"
+    },
+    {
+      "commodity_desc": "OPERATORS, PRINCIPAL"
+    },
+    {
+      "commodity_desc": "OPERATORS, SECOND"
+    },
+    {
+      "commodity_desc": "OPERATORS, THIRD"
+    },
+    {
+      "commodity_desc": "ORANGES"
+    },
+    {
+      "commodity_desc": "ORCHARDS"
+    },
+    {
+      "commodity_desc": "ORNAMENTAL FISH"
+    },
+    {
+      "commodity_desc": "ORNAMENTAL GRASSES"
+    },
+    {
+      "commodity_desc": "ORNAMENTAL TREE SEEDLINGS"
+    },
+    {
+      "commodity_desc": "OSTRICHES"
+    },
+    {
+      "commodity_desc": "PACKING FACILITY"
+    },
+    {
+      "commodity_desc": "PALMS"
+    },
+    {
+      "commodity_desc": "PAPAYAS"
+    },
+    {
+      "commodity_desc": "PARSLEY"
+    },
+    {
+      "commodity_desc": "PARSNIPS"
+    },
+    {
+      "commodity_desc": "PARTRIDGES"
+    },
+    {
+      "commodity_desc": "PASSION FRUIT"
+    },
+    {
+      "commodity_desc": "PASTURELAND"
+    },
+    {
+      "commodity_desc": "PAWPAWS"
+    },
+    {
+      "commodity_desc": "PEACHES"
+    },
+    {
+      "commodity_desc": "PEACHES & NECTARINES"
+    },
+    {
+      "commodity_desc": "PEAFOWL"
+    },
+    {
+      "commodity_desc": "PEANUTS"
+    },
+    {
+      "commodity_desc": "PEARS"
+    },
+    {
+      "commodity_desc": "PEAS"
+    },
+    {
+      "commodity_desc": "PEAS & CARROTS"
+    },
+    {
+      "commodity_desc": "PEAS & LENTILS"
+    },
+    {
+      "commodity_desc": "PECANS"
+    },
+    {
+      "commodity_desc": "PEPPERS"
+    },
+    {
+      "commodity_desc": "PERSIMMONS"
+    },
+    {
+      "commodity_desc": "PHEASANTS"
+    },
+    {
+      "commodity_desc": "PHOSPHATE"
+    },
+    {
+      "commodity_desc": "PICKLES"
+    },
+    {
+      "commodity_desc": "PIGEONS & SQUAB"
+    },
+    {
+      "commodity_desc": "PIMIENTOS"
+    },
+    {
+      "commodity_desc": "PINEAPPLES"
+    },
+    {
+      "commodity_desc": "PISTACHIOS"
+    },
+    {
+      "commodity_desc": "PITW"
+    },
+    {
+      "commodity_desc": "PLANTAINS"
+    },
+    {
+      "commodity_desc": "PLUM-APRICOT HYBRIDS"
+    },
+    {
+      "commodity_desc": "PLUMS"
+    },
+    {
+      "commodity_desc": "PLUMS & PRUNES"
+    },
+    {
+      "commodity_desc": "POINSETTIAS"
+    },
+    {
+      "commodity_desc": "POMEGRANATES"
+    },
+    {
+      "commodity_desc": "POPCORN"
+    },
+    {
+      "commodity_desc": "PORK"
+    },
+    {
+      "commodity_desc": "POTASH"
+    },
+    {
+      "commodity_desc": "POTASH & PHOSPHATE"
+    },
+    {
+      "commodity_desc": "POTATOES"
+    },
+    {
+      "commodity_desc": "POTATOES & DRY BEANS"
+    },
+    {
+      "commodity_desc": "POULTRY BY-PRODUCT MEALS"
+    },
+    {
+      "commodity_desc": "POULTRY FATS"
+    },
+    {
+      "commodity_desc": "POULTRY TOTALS"
+    },
+    {
+      "commodity_desc": "POULTRY, OTHER"
+    },
+    {
+      "commodity_desc": "PPITW"
+    },
+    {
+      "commodity_desc": "PRACTICES"
+    },
+    {
+      "commodity_desc": "PRICE INDEX RATIO"
+    },
+    {
+      "commodity_desc": "PRODUCERS"
+    },
+    {
+      "commodity_desc": "PRODUCERS, (EXCL PRINCIPAL)"
+    },
+    {
+      "commodity_desc": "PRODUCERS, FIRST FOUR PRODUCERS"
+    },
+    {
+      "commodity_desc": "PRODUCERS, PRIMARY"
+    },
+    {
+      "commodity_desc": "PRODUCERS, PRINCIPAL"
+    },
+    {
+      "commodity_desc": "PRODUCTION ITEMS"
+    },
+    {
+      "commodity_desc": "PRODUCTION ITEMS & CONSUMER PRICE INDEX"
+    },
+    {
+      "commodity_desc": "PROPAGATIVE MATERIAL"
+    },
+    {
+      "commodity_desc": "PROPAGATIVE MATERIALS TOTALS"
+    },
+    {
+      "commodity_desc": "PRUNES"
+    },
+    {
+      "commodity_desc": "PUMPKINS"
+    },
+    {
+      "commodity_desc": "PUMPS"
+    },
+    {
+      "commodity_desc": "QUAIL"
+    },
+    {
+      "commodity_desc": "QUENEPAS"
+    },
+    {
+      "commodity_desc": "RABBITS"
+    },
+    {
+      "commodity_desc": "RADISHES"
+    },
+    {
+      "commodity_desc": "RAMBUTAN"
+    },
+    {
+      "commodity_desc": "RAPESEED"
+    },
+    {
+      "commodity_desc": "RASPBERRIES"
+    },
+    {
+      "commodity_desc": "RED MEAT"
+    },
+    {
+      "commodity_desc": "RENT"
+    },
+    {
+      "commodity_desc": "REPAIRS"
+    },
+    {
+      "commodity_desc": "RETURNS & ALLOWANCES"
+    },
+    {
+      "commodity_desc": "RHEAS"
+    },
+    {
+      "commodity_desc": "RHUBARB"
+    },
+    {
+      "commodity_desc": "RICE"
+    },
+    {
+      "commodity_desc": "ROOT CELERY"
+    },
+    {
+      "commodity_desc": "ROOT CROPS & TUBERS"
+    },
+    {
+      "commodity_desc": "ROOT CROPS & TUBERS, OTHER"
+    },
+    {
+      "commodity_desc": "ROOTS & TUBERS"
+    },
+    {
+      "commodity_desc": "ROOTS, OTHER"
+    },
+    {
+      "commodity_desc": "ROW CROPS"
+    },
+    {
+      "commodity_desc": "RYE"
+    },
+    {
+      "commodity_desc": "SAFFLOWER"
+    },
+    {
+      "commodity_desc": "SEEDS"
+    },
+    {
+      "commodity_desc": "SEEDS & PLANTS TOTALS"
+    },
+    {
+      "commodity_desc": "SELF PROPELLED"
+    },
+    {
+      "commodity_desc": "SESAME"
+    },
+    {
+      "commodity_desc": "SHEEP"
+    },
+    {
+      "commodity_desc": "SHEEP & GOATS TOTALS"
+    },
+    {
+      "commodity_desc": "SHERBET"
+    },
+    {
+      "commodity_desc": "SHORT TERM WOODY TREES"
+    },
+    {
+      "commodity_desc": "SILAGE"
+    },
+    {
+      "commodity_desc": "SMALL GRAINS"
+    },
+    {
+      "commodity_desc": "SNOW"
+    },
+    {
+      "commodity_desc": "SOD"
+    },
+    {
+      "commodity_desc": "SOIL"
+    },
+    {
+      "commodity_desc": "SORGHUM"
+    },
+    {
+      "commodity_desc": "SORREL"
+    },
+    {
+      "commodity_desc": "SOURSOPS"
+    },
+    {
+      "commodity_desc": "SOYBEANS"
+    },
+    {
+      "commodity_desc": "SPECIALTY ANIMAL TOTALS"
+    },
+    {
+      "commodity_desc": "SPECIALTY ANIMALS, OTHER"
+    },
+    {
+      "commodity_desc": "SPINACH"
+    },
+    {
+      "commodity_desc": "SPORT FISH"
+    },
+    {
+      "commodity_desc": "SPRAYERS"
+    },
+    {
+      "commodity_desc": "SPROUTS"
+    },
+    {
+      "commodity_desc": "SQUASH"
+    },
+    {
+      "commodity_desc": "STARFRUIT"
+    },
+    {
+      "commodity_desc": "STRAWBERRIES"
+    },
+    {
+      "commodity_desc": "STRING TRIMMERS"
+    },
+    {
+      "commodity_desc": "SUGARBEETS"
+    },
+    {
+      "commodity_desc": "SUGARCANE"
+    },
+    {
+      "commodity_desc": "SUNFLOWER"
+    },
+    {
+      "commodity_desc": "SUPPLIES"
+    },
+    {
+      "commodity_desc": "SUPPLIES & REPAIRS"
+    },
+    {
+      "commodity_desc": "SWEET CORN"
+    },
+    {
+      "commodity_desc": "SWEET POTATOES"
+    },
+    {
+      "commodity_desc": "SWEET RICE"
+    },
+    {
+      "commodity_desc": "SWEETSOPS"
+    },
+    {
+      "commodity_desc": "SWITCHGRASS"
+    },
+    {
+      "commodity_desc": "TALLOW"
+    },
+    {
+      "commodity_desc": "TANGELOS"
+    },
+    {
+      "commodity_desc": "TANGERINES"
+    },
+    {
+      "commodity_desc": "TANIERS"
+    },
+    {
+      "commodity_desc": "TARO"
+    },
+    {
+      "commodity_desc": "TAXES"
+    },
+    {
+      "commodity_desc": "TEMPLES"
+    },
+    {
+      "commodity_desc": "TENANTS"
+    },
+    {
+      "commodity_desc": "TILLERS"
+    },
+    {
+      "commodity_desc": "TOBACCO"
+    },
+    {
+      "commodity_desc": "TOMATOES"
+    },
+    {
+      "commodity_desc": "TRACTORS"
+    },
+    {
+      "commodity_desc": "TRACTORS & SELF PROPELLED"
+    },
+    {
+      "commodity_desc": "TRANSPLANTS"
+    },
+    {
+      "commodity_desc": "TREE NUT TOTALS"
+    },
+    {
+      "commodity_desc": "TREE NUTS, OTHER"
+    },
+    {
+      "commodity_desc": "TRITICALE"
+    },
+    {
+      "commodity_desc": "TRUCKS"
+    },
+    {
+      "commodity_desc": "TRUCKS & AUTOS"
+    },
+    {
+      "commodity_desc": "TURKEYS"
+    },
+    {
+      "commodity_desc": "TURNIPS"
+    },
+    {
+      "commodity_desc": "VEAL"
+    },
+    {
+      "commodity_desc": "VEGETABLE SEEDS"
+    },
+    {
+      "commodity_desc": "VEGETABLE TOTALS"
+    },
+    {
+      "commodity_desc": "VEGETABLES, MIXED"
+    },
+    {
+      "commodity_desc": "VEGETABLES, OTHER"
+    },
+    {
+      "commodity_desc": "WALNUTS"
+    },
+    {
+      "commodity_desc": "WATER"
+    },
+    {
+      "commodity_desc": "WATER ICES"
+    },
+    {
+      "commodity_desc": "WATERCRESS"
+    },
+    {
+      "commodity_desc": "WELLS"
+    },
+    {
+      "commodity_desc": "WHEAT"
+    },
+    {
+      "commodity_desc": "WHEY"
+    },
+    {
+      "commodity_desc": "WILD RICE"
+    },
+    {
+      "commodity_desc": "WOOD CHIPPERS"
+    },
+    {
+      "commodity_desc": "WOODY ORNAMENTALS & VINES, OTHER"
+    },
+    {
+      "commodity_desc": "WOOL"
+    },
+    {
+      "commodity_desc": "YAMS"
+    },
+    {
+      "commodity_desc": "YOGURT"
+    }
+  ]
+}

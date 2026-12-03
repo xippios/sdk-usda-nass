@@ -11,7 +11,7 @@ retrieved_at, request).
 Of Quick Stats' API the package wraps the three operations that its documentation lists
 (`docs/upstream/`): `api_GET`, the published estimates for a set of filters, read as JSON,
 `get_counts`, the count of the same filters, and `get_param_values`, the values that a
-parameter takes, of which the package ships nine lists and refreshes them before each
+parameter takes, of which the package ships ten lists and refreshes them before each
 release. A filter is any column of the column definitions, with any of the documented
 operators. A documented choice that a caller cannot make stands here with its public issue:
 
@@ -66,7 +66,7 @@ tasks.list_columns().data[3].column  # 'commodity_desc', beside its definition; 
 50,000 raise `QueryTooLarge` with the count and a hint, narrower filters or a split by
 year, before anything is fetched. `list_columns` lists the 39 columns that a filter can
 name, each with its dimension, its maximum length and its definition, from the package and
-without a request. `list_param_values` lists the values a filter can take, nine of the lists
+without a request. `list_param_values` lists the values a filter can take, ten of the lists
 packaged and every other fetched live, and refuses a name that is no column before a
 request. With `filters`, which it checks as `count_data` checks them, it lists the values
 that Quick Stats gives beside them, fetched live for every column, and the empty list where
@@ -109,10 +109,12 @@ Filters are Quick Stats column names, optionally suffixed with an operator (`__G
 description the seven operators. Quick Stats ignores unknown column names, so the
 package checks every key against its column table and raises `InvalidRequestError`,
 naming the closest valid names, before anything is sent; it checks the value of a
-packaged parameter (`state_alpha`, `sector_desc`, `unit_desc`, ...) against its packaged
-list too and refuses an unknown one with `UnknownCode` before the call, since Quick Stats
-counts no records for it, and an integer for one with `InvalidRequestError`, since its list
-holds text. One column takes one filter: Quick Stats keeps one of two bounds on `year` and
+packaged parameter (`commodity_desc`, `state_alpha`, `unit_desc`, ...) against its packaged
+list too and refuses an unknown one with `UnknownCode` before the call, `CORN` named for
+`CORNN`, since Quick Stats counts no records for it, and an integer for one with
+`InvalidRequestError`, since its list holds text. A key with an operator is checked as a key
+only, so a value newer than its packaged list is sent with one, `commodity_desc__LIKE` for a
+new commodity say. One column takes one filter: Quick Stats keeps one of two bounds on `year` and
 one of two on `week_ending` (`docs/upstream/OBSERVED.md`, "Two bounds on week_ending"), so
 two keys on one column, whatever their operators, are refused with `InvalidRequestError`
 before a call, those on `year` only where `get_data` does not split. A `year`, bare or with a

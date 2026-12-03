@@ -34,3 +34,4 @@ UTC time of that fetch, or the snapshot's `Fetched` time for the file made from 
 | `unit_desc.json` | `GET /api/get_param_values?param=unit_desc` | 2026-10-28T21:38:16Z |
 | `domain_desc.json` | `GET /api/get_param_values?param=domain_desc` | 2026-10-28T21:38:18Z |
 | `columns.json` | `docs/upstream/param_define.md` (snapshot of https://quickstats.nass.usda.gov/param_define) | 2026-11-26T22:23:37Z |
+| `commodity_desc.json` | `GET /api/get_param_values?param=commodity_desc` | 2026-10-28T15:10:01Z |

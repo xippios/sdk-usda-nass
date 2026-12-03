@@ -27,17 +27,17 @@ src/xippios/usda/nass/
   tasks.py           count_data, get_data, list_columns and list_param_values; SPLIT,
                      core's Ceiling of the split by year, with its two option hooks for
                      --split-years
-  params.py          PACKAGED_LISTS, the ten packaged lists, the column table, COLUMNS, and
-                     the nine lists of a parameter's values, PACKAGED_PARAMS; codes() with
+  params.py          PACKAGED_LISTS, the eleven packaged lists, the column table, COLUMNS,
+                     and the ten lists of a parameter's values, PACKAGED_PARAMS; codes() with
                      core's check, columns(), check_column() and validate_filters()
-  reference/         the nine parameter lists, <param>.json, and columns.json, the column
+  reference/         the ten parameter lists, <param>.json, and columns.json, the column
                      table of docs/upstream/param_define.md; no enums.py, since no list
                      declares an enum
 tests/
   fixtures/          recorded responses, <wrapper>/<case>.json, never hand-written
   test_refresh_reference.py  the reference script offline: its one Lists, its fetch, the
                      column table made from the snapshot without a request, the read
-                     timeout of 300 seconds
+                     timeout of 300 seconds, a full run's ten requests and its stop
   test_refresh_upstream.py   the snapshot script's declaration: its two pages, the
                      converter, the attribution and the package's client
   test_observed.py   docs/upstream/OBSERVED.md: each note's probe and the dates of its

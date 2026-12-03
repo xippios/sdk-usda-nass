@@ -223,8 +223,8 @@ Probe: 2026-10-22, `api_GET`; samples
 
 Of the nine packaged parameter lists `domain_desc` is the longest, 616 values in 22,194
 bytes of compact JSON, then `unit_desc` with 373 and `statisticcat_desc` with 278, and the
-other six hold fewer than 60. A list fetched live runs past 200 too: `commodity_desc` holds
-467 values, an answer of 6,792 bytes.
+other six hold fewer than 60. `commodity_desc`, fetched live then and the tenth packaged list
+since, holds 467 values, an answer of 6,792 bytes.
 
 Probe: 2026-10-28, `get_param_values`; samples
 `src/xippios/usda/nass/reference/domain_desc.json`,

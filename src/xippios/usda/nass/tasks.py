@@ -93,14 +93,15 @@ MCP_CAPS: Mapping[str, ResultCap] = {
 """MCP result caps of their own, by task function name (conventions §8, sdk-core ADR-0038).
 
 ``list_param_values`` is the reference lookup an agent needs whole to form valid filters,
-and its lists run past the family's default of 200 rows, three of the nine packaged lists
-and lists fetched live among them (``docs/upstream/OBSERVED.md``, "The lists' lengths").
+and its lists run past the family's default of 200 rows, four of the ten packaged lists and
+lists fetched live among them (``docs/upstream/OBSERVED.md``, "The lists' lengths" and
+"Filters narrow a list of values").
 Its cap keeps the default 64 KB, and its note names ``filters``, which narrow a list
 (sdk-core ADR-0038, decision 3).
 
 Its cap is paged (sdk-core ADR-0047): the tool takes core's ``offset``, the rows already
 shown, the task runs again and the note of a cut answer ends with the call for the next
-rows. A second run sends upstream nothing, since nine lists are packaged and the client
+rows. A second run sends upstream nothing, since ten lists are packaged and the client
 keeps every list it fetches, with ``filters`` or without, for a day (ADR-0061, decision 9).
 ``get_data`` stays unpaged: a continuation would send its count and its data again, and its
 answer can pass the cache's bound. Its cap keeps the family's 200 rows or 64 KB, with a
@@ -199,15 +200,17 @@ async def count_data_async(filters: Filters) -> Result[int]:
         filters: Quick Stats columns, optionally suffixed with an operator, mapped to
             values. Keys are checked against the column table before anything is sent;
             an unknown column or operator raises ``InvalidRequestError`` naming it. A
-            parameter ``list_param_values`` answers from packaged data (``state_alpha``,
-            ``sector_desc``, ``agg_level_desc``, ...), given without an operator, takes a
+            parameter ``list_param_values`` answers from packaged data (``commodity_desc``,
+            ``state_alpha``, ``sector_desc``, ...), given without an operator, takes a
             value of its list only, in any case, since Quick Stats ignores case
             (``"va"`` counts what ``"VA"`` counts), and is sent as given; another raises
             ``UnknownCode`` before anything is sent, naming the list, its fetch date and
-            the closest known values, or pointing at ``list_param_values`` (the tool
-            ``usda_nass_list_param_values``) when none is close, and an integer for one
-            raises ``InvalidRequestError`` before anything is sent, since its list holds
-            text. ``list_columns`` (the tool ``usda_nass_list_columns``) lists every column
+            the closest known values (``"CORNN"``: ``"CORN"``), or pointing at
+            ``list_param_values`` (the tool ``usda_nass_list_param_values``) when none is
+            close, and an integer for one raises ``InvalidRequestError`` before anything is
+            sent, since its list holds text. A key with an operator is sent unchecked, the
+            way to a value newer than the list, ``commodity_desc__LIKE`` for a new
+            commodity say. ``list_columns`` (the tool ``usda_nass_list_columns``) lists every column
             with its definition. Columns are the What, Where and When dimensions, for example
             ``commodity_desc`` (``"CORN"``), ``statisticcat_desc`` (``"AREA PLANTED"``),
             ``agg_level_desc`` (``"STATE"``, ``"COUNTY"``), ``state_alpha`` (``"VA"``),
@@ -409,12 +412,14 @@ async def get_data_async(
     Args:
         filters: Quick Stats columns, optionally suffixed with an operator, mapped to
             values; the same shape and the same checks as for ``count_data``: an
-            unknown value of a packaged parameter raises ``UnknownCode`` naming the
-            list, its fetch date and the closest known values, or pointing at
-            ``list_param_values`` (the tool ``usda_nass_list_param_values``) when none
-            is close, and an integer for one raises ``InvalidRequestError``, since its
-            list holds text. A query that stays well under the limit names the commodity, the
-            statistic, the level and the time, e.g.
+            unknown value of a packaged parameter, ``commodity_desc`` among them, raises
+            ``UnknownCode`` naming the list, its fetch date and the closest known values,
+            or pointing at ``list_param_values`` (the tool ``usda_nass_list_param_values``)
+            when none is close, and an integer for one raises ``InvalidRequestError``,
+            since its list holds text; a key with an operator, ``commodity_desc__LIKE``
+            say, is sent unchecked, the way to a value newer than the list. A query that
+            stays well under the limit names the commodity, the statistic, the level and
+            the time, e.g.
             ``{"commodity_desc": "CORN", "statisticcat_desc": "AREA PLANTED",
             "agg_level_desc": "STATE", "state_alpha": "VA", "year": 2012}``. Two filters on
             one column raise ``InvalidRequestError`` before anything is sent, as for
@@ -525,21 +530,21 @@ async def list_param_values_async(
 ) -> Result[list[str]]:
     """List every value a Quick Stats filter parameter can take, to form valid queries.
 
-    Without ``filters`` nine lists are answered from data packaged with this version, with
+    Without ``filters`` ten lists are answered from data packaged with this version, with
     no upstream call (``meta.endpoint`` is ``"get_param_values"``, the operation they were
     fetched from, and ``meta.retrieved_at`` the time they were fetched): ``source_desc``,
-    ``sector_desc``, ``group_desc``, ``agg_level_desc``, ``freq_desc``, ``state_alpha``,
-    ``statisticcat_desc``, ``unit_desc``, ``domain_desc``. Every other parameter, and every
-    one with ``filters``, is fetched live and kept for a day in this process, so a repeated
-    lookup sends nothing; ``meta.retrieved_at`` is the time the cached answer was fetched.
+    ``sector_desc``, ``group_desc``, ``commodity_desc``, ``agg_level_desc``,
+    ``freq_desc``, ``state_alpha``, ``statisticcat_desc``, ``unit_desc``, ``domain_desc``.
+    Every other parameter, and every one with ``filters``, is fetched live and kept for a day
+    in this process, so a repeated lookup sends nothing; ``meta.retrieved_at`` is the time
+    the cached answer was fetched.
 
     Args:
-        param: A Quick Stats column name, e.g. ``"statisticcat_desc"`` or ``"unit_desc"``
-            (packaged), or ``"commodity_desc"``, ``"short_desc"``, ``"county_name"``,
-            ``"year"`` (fetched live). ``list_columns`` (the tool
-            ``usda_nass_list_columns``) lists every column with its definition; a name it
-            lacks raises ``InvalidRequestError`` before anything is sent, naming the closest
-            columns.
+        param: A Quick Stats column name, e.g. ``"commodity_desc"`` or ``"unit_desc"``
+            (packaged), or ``"short_desc"``, ``"county_name"``, ``"year"`` (fetched
+            live). ``list_columns`` (the tool ``usda_nass_list_columns``) lists every column
+            with its definition; a name it lacks raises ``InvalidRequestError`` before
+            anything is sent, naming the closest columns.
         filters: Quick Stats columns, optionally suffixed with an operator, mapped to
             values, as ``count_data`` (the tool ``usda_nass_count_data``) takes them and
             checked as it checks them before anything is sent, e.g.
