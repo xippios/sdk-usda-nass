@@ -1035,7 +1035,7 @@ async def test_the_wrapper_maps_upstreams_refusal_of_a_name_the_column_table_lac
     given, an ``InvalidRequestError`` that names the parameter and the request (conventions
     §5; sdk-core ADR-0007, amendment 2026-11-18, point b;
     https://github.com/xippios/sdk-usda-nass/issues/99)."""
-    assert "not_a_column" not in {column.column for column in columns()}
+    assert "not_a_column" not in {column.column_label for column in columns()}
     replay_fixture("get_param_values", "unknown_param")
     with pytest.raises(InvalidRequestError) as info:
         await api.get_param_values("not_a_column")
@@ -1084,7 +1084,7 @@ def test_list_param_values_of_a_column_answered_with_no_value_is_not_found(
     ``serve_no_value``. Such an answer would be a code that the packaged table holds and
     upstream's live answer lacks, a ``NotFoundError`` naming the column and the operation
     (conventions §5; https://github.com/xippios/sdk-usda-nass/issues/99)."""
-    assert "class_desc" in {column.column for column in columns()}
+    assert "class_desc" in {column.column_label for column in columns()}
     route = serve_no_value(respx_mock, fixtures_dir, "class_desc")
     with pytest.raises(NotFoundError) as info:
         tasks.list_param_values("class_desc")
@@ -1122,23 +1122,28 @@ PARAM_DEFINE = "https://quickstats.nass.usda.gov/param_define"
 def test_list_columns_answers_the_39_columns_from_the_package(
     respx_mock: respx.MockRouter,
 ) -> None:
-    """The 39 columns that a filter can name, each with its dimension, its maximum length and
-    its definition as the page ``param_define`` prints them, in its order, answered from the
+    """The 39 columns that a filter can name, each with its name, its dimension, its maximum
+    length and its definition as the page ``param_define`` prints them, in its order, and
+    beside them the name that a filter takes and the length as a number, answered from the
     package: no route is mounted, so a request would fail loudly. ``meta`` is core's of a
     packaged list, the page's URL for the operation that the list lacks and the snapshot's
-    time (conventions §4; sdk-core ADR-0041, decision 1;
-    https://github.com/xippios/sdk-usda-nass/issues/47)."""
+    time (conventions §3 and §4; sdk-core ADR-0041, decision 1; sdk-core ADR-0060, decision
+    7; https://github.com/xippios/sdk-usda-nass/issues/47,
+    https://github.com/xippios/sdk-usda-nass/issues/124)."""
     result = tasks.list_columns()
     assert len(result.data) == 39
-    named = {column.column: column for column in result.data}
+    named = {column.column_label: column for column in result.data}
     assert len(named) == 39
     commodity = named["commodity_desc"]
+    assert commodity.column == "commodity_desc (Commodity)"
     assert commodity.dimension == 'The "WHAT" (or Commodity) dimension'
-    assert commodity.max_length == 80
+    assert (commodity.max_length, commodity.max_length_number) == ("80", 80)
     assert commodity.definition == (
         "The primary subject of interest (e.g., CORN, CATTLE, LABOR, TRACTORS, OPERATORS)."
     )
-    assert (result.data[0].column, result.data[-1].column) == ("source_desc", "CV (%)")
+    first, last = result.data[0], result.data[-1]
+    assert (first.column, last.column) == ("source_desc (Program)", "CV %")
+    assert (first.column_label, last.column_label) == ("source_desc", "CV (%)")
     assert result.meta.source == "usda-nass"
     assert result.meta.endpoint == PARAM_DEFINE
     assert result.meta.retrieved_at == fetched_as_written("columns")
@@ -1168,10 +1173,10 @@ async def test_list_columns_over_mcp_and_http_answers_the_39_columns(
     for payload in (over_mcp, over_http.json()):
         assert payload["data"] == rows
         assert len(payload["data"]) == 39
-        (commodity,) = [row for row in payload["data"] if row["column"] == "commodity_desc"]
-        assert (commodity["dimension"], commodity["max_length"]) == (
-            'The "WHAT" (or Commodity) dimension', 80,
-        )  # fmt: skip
+        (commodity,) = [row for row in payload["data"] if row["column_label"] == "commodity_desc"]
+        assert commodity["column"] == "commodity_desc (Commodity)"
+        assert commodity["dimension"] == 'The "WHAT" (or Commodity) dimension'
+        assert (commodity["max_length"], commodity["max_length_number"]) == ("80", 80)
         assert payload["meta"]["endpoint"] == PARAM_DEFINE
     assert not respx_mock.calls
 
@@ -1180,12 +1185,18 @@ def test_the_column_table_is_a_packaged_list_beside_the_parameter_lists() -> Non
     """``PACKAGED_LISTS`` names every list that the package ships, the column table and the
     ten lists of a parameter's values, and the table is read with core's ``PackagedList``
     alone: the CSV reader that the package had carried for its one CSV file is gone
-    (https://github.com/xippios/sdk-core/issues/473)."""
+    (https://github.com/xippios/sdk-core/issues/473). The file holds the page's cells alone,
+    and each record gives them back with core's ``dump_upstream``, which leaves out the
+    readings beside them (conventions §3;
+    https://github.com/xippios/sdk-usda-nass/issues/124)."""
     from xippios.usda.nass import params
 
     assert list(params.PACKAGED_LISTS) == ["columns", *PACKAGED_PARAMS]
     packaged = PackagedList.load(PACKAGE, "columns")
-    assert [column.model_dump() for column in columns()] == packaged.records
+    assert [column.dump_upstream() for column in columns()] == packaged.records
+    assert {tuple(record) for record in packaged.records} == {
+        ("column", "dimension", "max_length", "definition")
+    }
     assert not hasattr(params, "load_csv")
     assert not hasattr(params, "load_table")
 
@@ -1271,8 +1282,54 @@ def test_packaged_answers_hold_known_values(respx_mock: respx.MockRouter) -> Non
     assert not respx_mock.calls
 
 
+@pytest.mark.parametrize(
+    ("printed", "label", "max_length"),
+    [
+        ("commodity_desc (Commodity)", "commodity_desc", "80"),
+        ("class_desc", "class_desc", "180"),
+        ("reference_period_ desc (Period)", "reference_period_desc", "40"),
+        ("value", "Value", "24"),
+        ("CV %", "CV (%)", "7"),
+    ],
+    ids=["header-after-the-name", "name-alone", "stray-space", "value", "cv"],
+)
+def test_a_column_keeps_the_pages_text_with_its_readings_beside_it(
+    printed: str, label: str, max_length: str
+) -> None:
+    """``column`` and ``max_length`` hold the cells as the page ``param_define`` prints them,
+    and the readings stand beside them under the family's suffixes: ``column_label``, the
+    name that a filter's key and ``param`` take, the search page's header in parentheses
+    left out, the stray space of one name too, and the two data value columns as a record of
+    ``api_GET`` names them (``docs/upstream/api.md``; ``docs/upstream/OBSERVED.md``, "A
+    record's fields"), and ``max_length_number``, the length as a number (conventions §3;
+    sdk-core ADR-0060, decision 7; https://github.com/xippios/sdk-usda-nass/issues/124)."""
+    (column,) = [column for column in columns() if column.column == printed]
+    assert (column.column_label, column.max_length) == (label, max_length)
+    assert column.max_length_number == int(max_length)
+
+
+@pytest.mark.parametrize(
+    ("printed", "named"),
+    [("commodity_desc (Commodity)", "commodity_desc"), ("CV %", "CV (%)")],
+    ids=["header-after-the-name", "cv"],
+)
+def test_a_columns_printed_name_is_refused_with_the_name_a_filter_takes(
+    respx_mock: respx.MockRouter, printed: str, named: str
+) -> None:
+    """The checks read ``column_label``, the name that Quick Stats takes, so the page's text
+    of ``column`` is refused as ``param`` and as a filter's key before a request, the name
+    to send in its place named first (https://github.com/xippios/sdk-usda-nass/issues/124).
+    No route is mounted, so a request would fail loudly."""
+    first = rf"did you mean {re.escape(named)}[,?]"
+    with pytest.raises(InvalidRequestError, match=first):
+        tasks.list_param_values(printed)
+    with pytest.raises(InvalidRequestError, match=first):
+        tasks.count_data({printed: "CORN"})
+    assert not respx_mock.calls
+
+
 def test_columns_cover_every_record_field() -> None:
-    names = {column.column for column in columns()}
+    names = {column.column_label for column in columns()}
     assert names >= {
         "commodity_desc",
         "state_alpha",

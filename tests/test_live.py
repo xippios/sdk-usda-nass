@@ -85,7 +85,7 @@ async def test_list_columns_live() -> None:
     """Answered from the packaged list, no request; the snapshot's ``--check`` compares it."""
     result = await tasks.list_columns_async()
     assert len(result.data) == 39
-    assert any(column.column == "commodity_desc" for column in result.data)
+    assert any(column.column_label == "commodity_desc" for column in result.data)
 
 
 async def test_list_param_values_live() -> None:
