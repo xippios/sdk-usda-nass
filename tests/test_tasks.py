@@ -70,7 +70,7 @@ def test_count_data_replays_the_documented_example(
 ) -> None:
     """``count_data`` sends upstream's ``get_counts`` and answers its count, ``meta.endpoint``
     naming the operation as upstream does."""
-    route = replay_fixture("get_counts", "corn_va_since_2012")
+    route = replay_fixture("get_counts", "corn_VA_since_2012")
     result = tasks.count_data(EXAMPLE_FILTERS)
     assert result.data == 22345
     assert result.meta.total == 22345
@@ -149,7 +149,7 @@ def test_every_documented_operator_passes_validation(
     # One recorded count answers each operator's query: the test asserts that the key
     # is sent and the count read, as upstream counts alike (conventions §10, kind 3). A
     # comparison on year takes a whole year (https://github.com/xippios/sdk-usda-nass/issues/45).
-    replay_fixture("get_counts", "corn_va_since_2012")
+    replay_fixture("get_counts", "corn_VA_since_2012")
     for key in ["year__LE", "year__LT", "year__GT", "year__GE", "commodity_desc__LIKE",
                 "commodity_desc__NOT_LIKE", "state_alpha__NE", "Value"]:  # fmt: skip
         value = 2012 if key.startswith("year__") else "x"
@@ -246,7 +246,7 @@ def test_a_packaged_value_in_lower_case_passes_and_is_sent_as_given(
     """Quick Stats folds case, recorded on 2026-10-28: ``state_alpha=va`` with the filters
     of ``EXAMPLE_FILTERS`` counts 22,347, where ``VA`` counted 22,345 on 2026-10-22, so
     the packaged-list check accepts ``va`` and sends it unchanged."""
-    route = replay_fixture("get_counts", "corn_va_since_2012_lowercase")
+    route = replay_fixture("get_counts", "corn_VA_since_2012_lowercase")
     filters = {**EXAMPLE_FILTERS, "state_alpha": "va"}
     result = tasks.count_data(filters)
     assert (result.data, result.meta.total) == (22347, 22347)
@@ -454,11 +454,11 @@ SMALL_FILTERS: dict[str, str | int] = {
 
 
 def test_get_data_parses_every_column(replay_fixture: Callable[[str, str], respx.Route]) -> None:
-    # get_counts/corn_va_since_2012, recorded for EXAMPLE_FILTERS, answers the count of
+    # get_counts/corn_VA_since_2012, recorded for EXAMPLE_FILTERS, answers the count of
     # SMALL_FILTERS too, a count within the limit that upstream gives alike for the narrower
     # query (conventions §10, kind 3).
-    replay_fixture("get_counts", "corn_va_since_2012")
-    fetched = replay_fixture("api_get", "corn_va_2012_area_planted")
+    replay_fixture("get_counts", "corn_VA_since_2012")
+    fetched = replay_fixture("api_get", "corn_VA_2012_area_planted")
     result = tasks.get_data(SMALL_FILTERS)
     assert fetched.called
     assert result.meta.endpoint == "api_GET"
@@ -560,8 +560,8 @@ async def test_the_wrappers_return_cores_answer_with_its_time(
     """``api_get`` and ``get_counts`` read through ``get_answer`` and return core's
     ``Answer``, the parsed payload with the time it arrived (sdk-core ADR-0037;
     https://github.com/xippios/sdk-core/issues/479)."""
-    replay_fixture("get_counts", "corn_va_since_2012")
-    replay_fixture("api_get", "corn_va_2012_area_planted")
+    replay_fixture("get_counts", "corn_VA_since_2012")
+    replay_fixture("api_get", "corn_VA_2012_area_planted")
     before = datetime.now(UTC)
     counted = await api.get_counts(EXAMPLE_FILTERS)
     fetched = await api.api_get(SMALL_FILTERS)
@@ -583,11 +583,11 @@ def test_a_task_is_retrieved_at_the_oldest_of_its_answers(
     """``get_data`` reads a count and then the data, and its ``meta.retrieved_at`` is the
     count's time, the older, as conventions §4 has a task date what it assembles; a count
     alone is retrieved at its own answer's time."""
-    # get_counts/corn_va_since_2012, recorded for EXAMPLE_FILTERS, answers the count of
+    # get_counts/corn_VA_since_2012, recorded for EXAMPLE_FILTERS, answers the count of
     # SMALL_FILTERS too, a count within the limit that upstream gives alike for the narrower
     # query (conventions §10, kind 3).
-    replay_fixture("get_counts", "corn_va_since_2012")
-    replay_fixture("api_get", "corn_va_2012_area_planted")
+    replay_fixture("get_counts", "corn_VA_since_2012")
+    replay_fixture("api_get", "corn_VA_2012_area_planted")
     before = datetime.now(UTC)
     counted = tasks.count_data(EXAMPLE_FILTERS)
     between = datetime.now(UTC)
@@ -664,11 +664,11 @@ def test_a_replayed_record_names_its_codes_beside_them(
     """The recorded Virginia answer carries each code beside its name, so ``meta.names``
     takes nothing for them, and ``cv_percent`` keeps the empty text that Quick Stats sent,
     with ``cv_percent_number`` ``None`` beside it."""
-    # get_counts/corn_va_since_2012, recorded for EXAMPLE_FILTERS, answers the count of
+    # get_counts/corn_VA_since_2012, recorded for EXAMPLE_FILTERS, answers the count of
     # SMALL_FILTERS too, a count within the limit that upstream gives alike for the narrower
     # query (conventions §10, kind 3).
-    replay_fixture("get_counts", "corn_va_since_2012")
-    replay_fixture("api_get", "corn_va_2012_area_planted")
+    replay_fixture("get_counts", "corn_VA_since_2012")
+    replay_fixture("api_get", "corn_VA_2012_area_planted")
     result = tasks.get_data(SMALL_FILTERS)
     record = result.data[0]
     assert (record.state_alpha, record.state_ansi, record.state_name) == ("VA", "51", "VIRGINIA")
@@ -833,7 +833,7 @@ def test_a_repeated_count_within_its_lifetime_sends_nothing(
 ) -> None:
     """The second count is the cache's answer and carries the time the first was stored
     (sdk-core ADR-0037, decision 5)."""
-    route = replay_fixture("get_counts", "corn_va_since_2012")
+    route = replay_fixture("get_counts", "corn_VA_since_2012")
     before = datetime.now(UTC)
     first = tasks.count_data(EXAMPLE_FILTERS)
     after = datetime.now(UTC)
@@ -850,11 +850,11 @@ def test_a_repeated_query_within_its_lifetime_sends_nothing(
 ) -> None:
     """A count that ``count_data`` sent answers the count of ``get_data`` with the same
     filters, and a second ``get_data`` sends neither its count nor its data."""
-    # get_counts/corn_va_since_2012, recorded for EXAMPLE_FILTERS, answers the count of
+    # get_counts/corn_VA_since_2012, recorded for EXAMPLE_FILTERS, answers the count of
     # SMALL_FILTERS too, a count within the limit that upstream gives alike for the narrower
     # query (conventions §10, kind 3).
-    counted = replay_fixture("get_counts", "corn_va_since_2012")
-    fetched = replay_fixture("api_get", "corn_va_2012_area_planted")
+    counted = replay_fixture("get_counts", "corn_VA_since_2012")
+    fetched = replay_fixture("api_get", "corn_VA_2012_area_planted")
     tasks.count_data(SMALL_FILTERS)
     first = tasks.get_data(SMALL_FILTERS)
     second = tasks.get_data(SMALL_FILTERS)
@@ -1354,11 +1354,11 @@ def test_columns_cover_every_record_field() -> None:
 def test_get_data_keeps_the_count_and_leaves_published_at_empty(
     replay_fixture: Callable[[str, str], respx.Route],
 ) -> None:
-    # get_counts/corn_va_since_2012, recorded for EXAMPLE_FILTERS, answers the count of
+    # get_counts/corn_VA_since_2012, recorded for EXAMPLE_FILTERS, answers the count of
     # SMALL_FILTERS too, a count within the limit that upstream gives alike for the narrower
     # query (conventions §10, kind 3).
-    counted = replay_fixture("get_counts", "corn_va_since_2012")
-    replay_fixture("api_get", "corn_va_2012_area_planted")
+    counted = replay_fixture("get_counts", "corn_VA_since_2012")
+    replay_fixture("api_get", "corn_VA_2012_area_planted")
     result = tasks.get_data(SMALL_FILTERS)
     assert counted.called
     assert result.meta.total == 22345
@@ -1367,11 +1367,11 @@ def test_get_data_keeps_the_count_and_leaves_published_at_empty(
 
 @pytest.mark.anyio
 async def test_mcp_tool_call_end_to_end(replay_fixture: Callable[[str, str], respx.Route]) -> None:
-    # get_counts/corn_va_since_2012, recorded for EXAMPLE_FILTERS, answers the count of
+    # get_counts/corn_VA_since_2012, recorded for EXAMPLE_FILTERS, answers the count of
     # SMALL_FILTERS too, a count within the limit that upstream gives alike for the narrower
     # query (conventions §10, kind 3).
-    replay_fixture("get_counts", "corn_va_since_2012")
-    replay_fixture("api_get", "corn_va_2012_area_planted")
+    replay_fixture("get_counts", "corn_VA_since_2012")
+    replay_fixture("api_get", "corn_VA_2012_area_planted")
     payload = await mcp_call(server, "usda_nass_get_data", {"filters": SMALL_FILTERS})
     assert len(payload["data"]) == 2
     first = payload["data"][0]
@@ -1399,11 +1399,11 @@ def test_http_route_end_to_end(replay_fixture: Callable[[str, str], respx.Route]
     app = FastAPI()
     app.include_router(router)
     client = TestClient(app)
-    # get_counts/corn_va_since_2012, recorded for EXAMPLE_FILTERS, answers the count of
+    # get_counts/corn_VA_since_2012, recorded for EXAMPLE_FILTERS, answers the count of
     # SMALL_FILTERS too, a count within the limit that upstream gives alike for the narrower
     # query (conventions §10, kind 3).
-    replay_fixture("get_counts", "corn_va_since_2012")
-    replay_fixture("api_get", "corn_va_2012_area_planted")
+    replay_fixture("get_counts", "corn_VA_since_2012")
+    replay_fixture("api_get", "corn_VA_2012_area_planted")
     response = client.post("/usda-nass/get_data", json={"filters": SMALL_FILTERS})
     assert response.status_code == 200, response.text
     assert response.json()["data"][0]["value_number"] == 510000
@@ -1522,9 +1522,9 @@ def test_a_host_applies_the_options_as_the_entry_point_does() -> None:
 
 IA_FILTERS: dict[str, str | int] = {"state_alpha": "IA", "year__GE": 2023, "year__LE": 2024}
 IA_SINCE_FILTERS: dict[str, str | int] = {"state_alpha": "IA", "year__GE": 2023}
-IA_COUNTS = {2023: 8635, 2024: 12799}  # get_counts/ia_2023_2024_<year>, recorded 2026-10-28
-IA_CHUNKS = {2023: "corn_price_received_ia_2023", 2024: "corn_progress_planted_ia_2024"}
-PRICES_FILTERS: dict[str, str | int] = {  # the filters of api_get/corn_price_received_ia_2023
+IA_COUNTS = {2023: 8635, 2024: 12799}  # get_counts/IA_2023_2024_<year>, recorded 2026-10-28
+IA_CHUNKS = {2023: "corn_price_received_IA_2023", 2024: "corn_progress_planted_IA_2024"}
+PRICES_FILTERS: dict[str, str | int] = {  # the filters of api_get/corn_price_received_IA_2023
     "commodity_desc": "CORN",
     "statisticcat_desc": "PRICE RECEIVED",
     "domain_desc": "TOTAL",
@@ -1533,7 +1533,7 @@ PRICES_FILTERS: dict[str, str | int] = {  # the filters of api_get/corn_price_re
     "year__GE": 2023,
     "year__LE": 2024,
 }
-PRICES_COUNTS = {2023: 13, 2024: 13}  # get_counts/corn_price_received_ia_<year>, 2026-10-28
+PRICES_COUNTS = {2023: 13, 2024: 13}  # get_counts/corn_price_received_IA_<year>, 2026-10-28
 CORN_COUNTY_FILTERS: dict[str, str | int] = {
     "commodity_desc": "CORN",
     "agg_level_desc": "COUNTY",
@@ -1595,14 +1595,14 @@ def mount_ia_split(replay_fixture: ReplayFixture) -> dict[str, respx.Route]:
     ``year__GE`` with ``year__LE`` is split without a count of the range, which Quick Stats
     would count as ``year__GE`` alone (the characterisation tests below). The yearly counts
     are Quick Stats' own for the queries the split sends (``state_alpha=IA&year=<y>``). The
-    chunks replay a real Iowa answer of each year (``api_get/corn_price_received_ia_2023``,
-    ``api_get/corn_progress_planted_ia_2024``), a slice of that year's records: a whole
+    chunks replay a real Iowa answer of each year (``api_get/corn_price_received_IA_2023``,
+    ``api_get/corn_progress_planted_IA_2024``), a slice of that year's records: a whole
     year's answer runs to megabytes, and the recorder cuts no JSON object (``max_bytes=``,
     sdk-core ADR-0040, decision 5). The slices answer the Iowa queries of their year, as
     upstream answers alike within one operation (conventions §10, kind 3).
     """
     routes = {
-        f"count_{year}": replay_fixture("get_counts", f"ia_2023_2024_{year}", match_params=["year"])
+        f"count_{year}": replay_fixture("get_counts", f"IA_2023_2024_{year}", match_params=["year"])
         for year in IA_COUNTS
     }
     routes |= {
@@ -1614,12 +1614,12 @@ def mount_ia_split(replay_fixture: ReplayFixture) -> dict[str, respx.Route]:
 
 def mount_real_split(replay_fixture: ReplayFixture) -> dict[str, respx.Route]:
     """Mount the real split of ``PRICES_FILTERS``: each year's count and answer, recorded
-    for the very query the split sends (``get_counts/corn_price_received_ia_<year>`` and
-    ``api_get/corn_price_received_ia_2024``, recorded 2026-10-28;
-    ``api_get/corn_price_received_ia_2023``, recorded 2026-10-22), whole, not sliced."""
+    for the very query the split sends (``get_counts/corn_price_received_IA_<year>`` and
+    ``api_get/corn_price_received_IA_2024``, recorded 2026-10-28;
+    ``api_get/corn_price_received_IA_2023``, recorded 2026-10-22), whole, not sliced."""
     routes: dict[str, respx.Route] = {}
     for year in PRICES_COUNTS:
-        case = f"corn_price_received_ia_{year}"
+        case = f"corn_price_received_IA_{year}"
         routes[f"count_{year}"] = replay_fixture("get_counts", case, match_params=["year"])
         routes[f"fetch_{year}"] = replay_fixture("api_get", case, match_params=["year"])
     return routes
@@ -1640,10 +1640,10 @@ def test_split_by_year_is_real_end_to_end(
     ]
     for year in PRICES_COUNTS:
         for kind, endpoint in (("count", "get_counts"), ("fetch", "api_get")):
-            fixture = load_fixture(fixtures_dir / endpoint / f"corn_price_received_ia_{year}.json")
+            fixture = load_fixture(fixtures_dir / endpoint / f"corn_price_received_IA_{year}.json")
             assert sent_query(routes[f"{kind}_{year}"]) == recorded_query(fixture)
     chunks = {
-        year: recorded_chunk(fixtures_dir, f"corn_price_received_ia_{year}")
+        year: recorded_chunk(fixtures_dir, f"corn_price_received_IA_{year}")
         for year in PRICES_COUNTS
     }
     assert len(result.data) == sum(PRICES_COUNTS.values()) == 26
@@ -1697,7 +1697,7 @@ def test_a_split_whose_later_fetch_fails_returns_nothing_and_names_the_years_ans
     nothing: the records of 2023 are not handed back on their own
     (https://github.com/xippios/sdk-usda-nass/issues/56)."""
     for year in IA_COUNTS:
-        replay_fixture("get_counts", f"ia_2023_2024_{year}", match_params=["year"])
+        replay_fixture("get_counts", f"IA_2023_2024_{year}", match_params=["year"])
     replay_fixture("api_get", IA_CHUNKS[2023], match_params=["year"])
     failed = replay_fixture(
         "api_get",
@@ -2021,19 +2021,19 @@ def test_split_fetches_a_fitting_year_ge_range_whole_however_far_back(
     replay_fixture: ReplayFixture,
 ) -> None:
     """The ceiling binds a split, not the filters: ``year__GE`` 25 years back with a count
-    within the limit is fetched whole. ``get_counts/corn_va_since_2012`` (22,345) stands
-    in for the count, and ``api_get/corn_va_2012_area_planted`` replays a slice: recorded
+    within the limit is fetched whole. ``get_counts/corn_VA_since_2012`` (22,345) stands
+    in for the count, and ``api_get/corn_VA_2012_area_planted`` replays a slice: recorded
     answers served at another year of their operation (conventions §10, kind 3)."""
     start = datetime.now(UTC).year - 25
     counted = replay_fixture(
         "get_counts",
-        "corn_va_since_2012",
+        "corn_VA_since_2012",
         url=f"{BASE_URL}/get_counts/?year__GE={start}",
         match_params=["year__GE"],
     )
     fetched = replay_fixture(
         "api_get",
-        "corn_va_2012_area_planted",
+        "corn_VA_2012_area_planted",
         url=f"{BASE_URL}/api_GET/?year__GE={start}",
         match_params=["year__GE"],
     )
@@ -2127,8 +2127,8 @@ def test_split_accepts_twenty_years_from_year_ge_on(
 @pytest.mark.parametrize(
     ("filters", "count_case", "fetch_case", "total"),
     [
-        (IA_SINCE_FILTERS, "ia_since_2023", "corn_price_received_ia_2023", 31461),
-        (SMALL_FILTERS, "corn_va_since_2012", "corn_va_2012_area_planted", 22345),
+        (IA_SINCE_FILTERS, "IA_since_2023", "corn_price_received_IA_2023", 31461),
+        (SMALL_FILTERS, "corn_VA_since_2012", "corn_VA_2012_area_planted", 22345),
     ],
 )
 def test_split_by_year_fetches_once_when_the_count_fits(
@@ -2163,10 +2163,10 @@ async def test_upstream_counts_year_ge_with_year_le_as_year_ge_alone(
     """Characterisation at layer 1, recorded 2026-10-28: Quick Stats counts
     ``year__GE=2023&year__LE=2024`` for Iowa as ``year__GE=2023`` alone, 31,461, more
     than 2023 and 2024 count together; ``split_by_year``'s docstring says so."""
-    ranged = replay_fixture("get_counts", "ia_2023_2024", match_params=["year__LE"])
-    replay_fixture("get_counts", "ia_since_2023", match_params=["year__GE"])
+    ranged = replay_fixture("get_counts", "IA_2023_2024", match_params=["year__LE"])
+    replay_fixture("get_counts", "IA_since_2023", match_params=["year__GE"])
     for year in IA_COUNTS:
-        replay_fixture("get_counts", f"ia_2023_2024_{year}", match_params=["year"])
+        replay_fixture("get_counts", f"IA_2023_2024_{year}", match_params=["year"])
     counted = (await api.get_counts(IA_FILTERS)).payload.count
     since = (await api.get_counts({"state_alpha": "IA", "year__GE": 2023})).payload.count
     yearly = [
@@ -2188,8 +2188,8 @@ async def test_upstream_counts_year_le_sent_before_year_ge_as_year_ge_alone(
     """Characterisation at layer 1, recorded 2026-10-28: with ``year__LE=2024`` sent
     before ``year__GE=2023``, Quick Stats still counts Iowa as ``year__GE=2023`` alone,
     31,461, so the order of the two bounds in the query does not change the count."""
-    ranged = replay_fixture("get_counts", "ia_2023_2024_le_first", match_params=["year__LE"])
-    replay_fixture("get_counts", "ia_since_2023", match_params=["year__GE"])
+    ranged = replay_fixture("get_counts", "IA_2023_2024_le_first", match_params=["year__LE"])
+    replay_fixture("get_counts", "IA_since_2023", match_params=["year__GE"])
     filters: dict[str, str | int] = {"state_alpha": "IA", "year__LE": 2024, "year__GE": 2023}
     counted = (await api.get_counts(filters)).payload.count
     since = (await api.get_counts({"state_alpha": "IA", "year__GE": 2023})).payload.count
@@ -2208,8 +2208,8 @@ async def test_upstream_counts_year_ge_with_year_lt_as_more_than_year_ge_alone(
     ``year__GE=2023&year__LT=2025`` as 1,425,389, neither 2023 and 2024 together (21,434)
     nor ``year__GE=2023`` alone (31,461): beside ``year__LT`` the lower bound does not
     narrow the count."""
-    ranged = replay_fixture("get_counts", "ia_2023_lt_2025", match_params=["year__LT"])
-    replay_fixture("get_counts", "ia_since_2023", match_params=["year__GE"])
+    ranged = replay_fixture("get_counts", "IA_2023_lt_2025", match_params=["year__LT"])
+    replay_fixture("get_counts", "IA_since_2023", match_params=["year__GE"])
     filters: dict[str, str | int] = {"state_alpha": "IA", "year__GE": 2023, "year__LT": 2025}
     counted = (await api.get_counts(filters)).payload.count
     since = (await api.get_counts({"state_alpha": "IA", "year__GE": 2023})).payload.count
@@ -2532,7 +2532,7 @@ async def test_a_cut_answer_of_get_data_names_the_filters_that_narrow_it(
 # a note in docs/upstream/OBSERVED.md (https://github.com/xippios/sdk-usda-nass/issues/52) ---
 
 
-WEEKS_FILTERS: dict[str, str | int] = {  # those of api_get/corn_progress_planted_ia_2024
+WEEKS_FILTERS: dict[str, str | int] = {  # those of api_get/corn_progress_planted_IA_2024
     "commodity_desc": "CORN",
     "year": 2024,
     "freq_desc": "WEEKLY",
@@ -2556,7 +2556,7 @@ async def test_upstream_answers_the_data_of_year_ge_with_year_le_as_year_ge_alon
     assert len(records) == 49
     assert {record.year for record in records} == {2023, 2024, 2025, 2026}
     asked_for = [record for record in records if record.year == 2023]
-    assert asked_for == recorded_chunk(fixtures_dir, "corn_price_received_ia_2023")
+    assert asked_for == recorded_chunk(fixtures_dir, "corn_price_received_IA_2023")
 
 
 @pytest.mark.anyio
@@ -2571,7 +2571,7 @@ async def test_upstream_holds_the_lower_of_two_bounds_on_week_ending_alone(
     replay_fixture("api_get", "corn_progress_planted_IA_2024_week_ending")
     bounds = {"week_ending__GE": "2024-04-20", "week_ending__LE": "2024-05-10"}
     answered = (await api.api_get({**WEEKS_FILTERS, **bounds})).payload.data
-    weeks = recorded_chunk(fixtures_dir, "corn_progress_planted_ia_2024")
+    weeks = recorded_chunk(fixtures_dir, "corn_progress_planted_IA_2024")
     dated = [(record, str(record.week_ending)) for record in weeks]
     since = [record for record, day in dated if day >= "2024-04-20"]
     until = [record for record, day in dated if day <= "2024-05-10"]
@@ -2593,7 +2593,7 @@ async def test_upstream_counts_a_column_given_twice_otherwise_than_its_second_va
     both = replay_fixture(
         "get_counts", "corn_price_received_VA_and_IA_2023", match_params=["state_alpha"]
     )
-    replay_fixture("get_counts", "corn_price_received_ia_2023", match_params=["state_alpha"])
+    replay_fixture("get_counts", "corn_price_received_IA_2023", match_params=["state_alpha"])
     prices = {name: PRICES_FILTERS[name] for name in PRICES_FILTERS if "__" not in name}
     iowa = (await api.get_counts({**prices, "year": 2023})).payload.count
     answer = await client.get_answer(
@@ -2636,7 +2636,7 @@ async def test_upstream_holds_a_bound_on_load_time(
     areas of 2012, the one loaded in 2018 and not the one loaded in 2015."""
     replay_fixture("api_get", "corn_VA_2012_area_planted_load_time_ge_2016")
     answered = (await api.api_get({**SMALL_FILTERS, "load_time__GE": "2016-01-01"})).payload.data
-    without = recorded_chunk(fixtures_dir, "corn_va_2012_area_planted")
+    without = recorded_chunk(fixtures_dir, "corn_VA_2012_area_planted")
     assert [record.load_time.year for record in without] == [2015, 2018]
     assert answered == without[1:]
 
@@ -2810,8 +2810,8 @@ def test_an_answer_without_a_code_carries_no_note(replay_fixture: ReplayFixture)
     ``cv_percent``, and the answer carries no note: an empty ``cv_percent`` is no code, and
     an answer without a code dumps without ``notes``, as before (sdk-core ADR-0067,
     decision 1)."""
-    replay_fixture("get_counts", "corn_price_received_ia_2023")
-    replay_fixture("api_get", "corn_price_received_ia_2023")
+    replay_fixture("get_counts", "corn_price_received_IA_2023")
+    replay_fixture("api_get", "corn_price_received_IA_2023")
     rest = {key: value for key, value in PRICES_FILTERS.items() if not key.startswith("year")}
     result = tasks.get_data({**rest, "year": 2023})
     assert len(result.data) == 13
@@ -3095,9 +3095,9 @@ def test_a_year_in_digits_and_a_pattern_on_year_are_sent_as_given(
 ) -> None:
     """A whole year as text and a pattern of ``__LIKE`` pass the check and are sent as the
     caller gave them; a pattern is no comparison, so it is not read as a year."""
-    # get_counts/corn_va_since_2012 answers each query: the test asserts what is sent and
+    # get_counts/corn_VA_since_2012 answers each query: the test asserts what is sent and
     # that the count is read, not what Quick Stats counts for it (conventions §10, kind 3).
-    route = replay_fixture("get_counts", "corn_va_since_2012")
+    route = replay_fixture("get_counts", "corn_VA_since_2012")
     for key, value in (("year", "2012"), ("year__LIKE", "201%"), ("year__NOT_LIKE", "19%")):
         assert tasks.count_data({"commodity_desc": "CORN", key: value}).data == 22345
         assert sent_query(route)[key] == value

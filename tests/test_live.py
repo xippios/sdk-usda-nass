@@ -58,7 +58,7 @@ SMALL: dict[str, str | int] = {
     "statisticcat_desc": "AREA PLANTED",
     "agg_level_desc": "STATE",
 }
-"""Virginia's corn area planted of 2012, as ``api_get/corn_va_2012_area_planted`` holds it."""
+"""Virginia's corn area planted of 2012, as ``api_get/corn_VA_2012_area_planted`` holds it."""
 
 PRICES: dict[str, str | int] = {
     "commodity_desc": "CORN",
@@ -67,7 +67,7 @@ PRICES: dict[str, str | int] = {
     "agg_level_desc": "STATE",
     "state_alpha": "IA",
 }
-"""Iowa's corn prices received without a year, as ``api_get/corn_price_received_ia_2023``
+"""Iowa's corn prices received without a year, as ``api_get/corn_price_received_IA_2023``
 holds them: a small slice, 13 records a year when recorded."""
 
 
