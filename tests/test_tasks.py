@@ -4,6 +4,7 @@
 """
 
 import argparse
+import ast
 import json
 import re
 import sys
@@ -1387,7 +1388,9 @@ async def test_the_package_serves_its_four_tasks_and_no_slice_of_them() -> None:
     over ``api_GET`` left in 0.4.0 with their projections and value sets, and the query of
     each is one ``get_data`` call with the same filters. The package, its MCP server and
     its router serve the same four tasks, and ``models`` holds the records of the three
-    operations and the column alone."""
+    operations and the column, and beside them the glossary's codes that a record prints in
+    place of a figure, which no task takes as a filter
+    (https://github.com/xippios/sdk-usda-nass/issues/53)."""
     import xippios.usda.nass as package
     from xippios.usda.nass import models
     from xippios.usda.nass.http import router
@@ -1408,7 +1411,7 @@ async def test_the_package_serves_its_four_tasks_and_no_slice_of_them() -> None:
     }
     records = {"ApiGetResponse", "Column", "GetCountsResponse", "QuickStatsRecord"}
     assert classes == {*records, "_Published"}
-    assert models.__all__ == sorted({*records, "Filters"})
+    assert set(models.__all__) == {*records, "Filters", "GLOSSARY_TITLE", "VALUE_CODES"}
 
 
 def test_the_readme_scope_names_what_no_caller_reaches() -> None:
@@ -2657,6 +2660,166 @@ async def test_upstream_pads_a_code_in_value_with_spaces(replay_fixture: ReplayF
     assert all(record.cv_percent_number is None for record in unread)
     read = [record for record in records if record.value_number is not None]
     assert all(record.cv_percent_number is not None for record in read)
+
+
+# --- What the printed codes mean (https://github.com/xippios/sdk-usda-nass/issues/53) ---
+
+GLOSSARY_PAGE = Path(__file__).parents[1] / "docs" / "upstream" / "glossary.md"
+"""NASS's Quick Stats Glossary in the snapshot, its PDF's text page by page."""
+NOT_PRINTED = ("CV", "GE", "GT", "LE", "LT")
+"""The glossary's abbreviations that no record prints in place of a figure: ``CV``, the
+column ``CV (%)`` itself, and ``GE``, ``GT``, ``LE`` and ``LT``, four of the operators."""
+
+
+def glossary_abbreviations() -> dict[str, str]:
+    """Each abbreviation of the section Abbreviations of ``docs/upstream/glossary.md`` with
+    its words, its lines joined by one space, in the glossary's order:
+    ``{"CV": "Coefficient of variation. ...", "D": "Withheld to avoid ...", ...}``."""
+    text = GLOSSARY_PAGE.read_text(encoding="utf-8")
+    section = text.partition("\nAbbreviations\n")[2].partition("\nAcronyms\n")[0]
+    assert section, "the glossary has a section Abbreviations before its Acronyms"
+    entries: dict[str, list[str]] = {}
+    for line in section.splitlines():
+        if entry := re.fullmatch(r"([A-Z]{1,3}) (\S.*)", line.strip()):
+            entries[entry[1]] = [entry[2]]
+        elif line.strip() and entries:
+            entries[list(entries)[-1]].append(line.strip())
+    return {code: " ".join(" ".join(words).split()) for code, words in entries.items()}
+
+
+def test_the_codes_are_the_glossarys_in_its_own_words() -> None:
+    """``VALUE_CODES``, written by hand, holds each code of the glossary's Abbreviations that
+    a record prints in place of a figure, with the glossary's words, in its order, and the
+    glossary lists no other abbreviation but ``NOT_PRINTED``, so a code that the glossary
+    adds, drops or rewords fails here (conventions §10; sdk-core ADR-0061, decision 12). The
+    notes name the glossary by the title that the page prints."""
+    from xippios.usda.nass.models import GLOSSARY_TITLE, VALUE_CODES
+
+    abbreviations = glossary_abbreviations()
+    assert list(VALUE_CODES) == ["D", "DU", "H", "L", "NA", "S", "X", "Z"]
+    assert {code: abbreviations.get(code) for code in VALUE_CODES} == dict(VALUE_CODES)
+    assert [code for code in abbreviations if code not in VALUE_CODES] == list(NOT_PRINTED)
+    assert [code for code in abbreviations if code in VALUE_CODES] == list(VALUE_CODES)
+    assert VALUE_CODES["D"] == "Withheld to avoid disclosing data for individual operations."
+    assert GLOSSARY_TITLE == "Quick Stats Glossary (January 2015)"
+    assert f"\n{GLOSSARY_TITLE}\n" in GLOSSARY_PAGE.read_text(encoding="utf-8")
+
+
+WITHHELD_NOTE = (
+    "The Quick Stats Glossary (January 2015) defines (D), printed in value in 3 records and in "
+    'cv_percent in 3, as "Withheld to avoid disclosing data for individual operations."'
+)
+"""The note of the recorded Census answer, whose three withheld counties print ``(D)`` in
+``Value`` and in ``CV (%)`` (``docs/upstream/OBSERVED.md``, "A code in Value is padded with
+spaces")."""
+
+
+def test_the_census_answer_says_what_its_code_means(replay_fixture: ReplayFixture) -> None:
+    """``get_data`` says in ``meta.notes`` what each code that its records print means, one
+    note a code with the fields and the records that print it, in the glossary's words: the
+    Census answer prints ``(D)``, behind 17 spaces in ``value`` and alone in ``cv_percent``,
+    and the note names it once, unpadded (sdk-core ADR-0067, decision 1). The records keep
+    what Quick Stats printed."""
+    replay_fixture("get_counts", "corn_production_census_ky_2012")
+    replay_fixture("api_get", "corn_production_census_ky_2012")
+    result = tasks.get_data(CENSUS_FILTERS)
+    assert (len(result.data), result.meta.total) == (117, 117)
+    assert result.meta.notes == [WITHHELD_NOTE]
+    withheld = [record for record in result.data if record.value_number is None]
+    assert [(record.value, record.cv_percent) for record in withheld] == [
+        (f"{'(D)':>20}", "(D)")
+    ] * 3
+
+
+@pytest.mark.anyio
+async def test_the_note_on_a_code_stands_where_the_tool_cuts_the_records(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """Over MCP the cap of ``usda_nass_get_data`` keeps the records within its 64 KB, fewer
+    than the 117 recorded, and the three withheld counties lie past them, while
+    ``meta.notes`` keeps the note on ``(D)``: an agent learns that its filters hold a
+    withheld figure and what it means, though no record that it is shown prints one."""
+    replay_fixture("get_counts", "corn_production_census_ky_2012")
+    replay_fixture("api_get", "corn_production_census_ky_2012")
+    payload = await mcp_call(server, "usda_nass_get_data", {"filters": CENSUS_FILTERS})
+    assert payload["meta"]["notes"] == [WITHHELD_NOTE]
+    assert 0 < len(payload["data"]) < 117
+    assert all(row["value_number"] is not None for row in payload["data"])
+
+
+def test_a_code_that_the_glossary_lacks_is_named(
+    respx_mock: respx.MockRouter, replay_fixture: ReplayFixture, fixtures_dir: Path
+) -> None:
+    """NOT RECORDED: the recorded Census answer changed in memory, the first county's
+    ``Value`` printing ``(Q)``, a code that no recording shows and the glossary does not
+    define, a form upstream was not seen to send (conventions §10, kind 4). Its note names
+    the code and the records that print it and says that the glossary does not define it,
+    before the note on ``(D)``, in the order that the records first print them, and the
+    answer is not withheld (sdk-core ADR-0067, decision 1)."""
+    replay_fixture("get_counts", "corn_production_census_ky_2012")
+    recorded = load_fixture(fixtures_dir / "api_get" / "corn_production_census_ky_2012.json")
+    body = json.loads(recorded.response.body)
+    body["data"][0]["Value"] = "(Q)"
+    respx_mock.get(f"{BASE_URL}/api_GET/").mock(
+        return_value=httpx.Response(recorded.response.status, json=body)
+    )
+    result = tasks.get_data(CENSUS_FILTERS)
+    assert (len(result.data), result.data[0].value) == (117, "(Q)")
+    assert result.meta.notes == [
+        "The Quick Stats Glossary (January 2015) does not define (Q), printed in value in 1 "
+        "record.",
+        WITHHELD_NOTE,
+    ]
+
+
+def test_a_split_says_what_the_codes_of_its_years_mean(replay_fixture: ReplayFixture) -> None:
+    """``split_by_year`` over the one year 2012, as ``year__GE`` with ``year__LE``, counts and
+    fetches it with ``year=2012``, the query of the Census recordings, and its answer says
+    what ``(D)`` means as one call's does (sdk-core ADR-0067, decision 1)."""
+    replay_fixture("get_counts", "corn_production_census_ky_2012")
+    replay_fixture("api_get", "corn_production_census_ky_2012")
+    rest = {key: value for key, value in CENSUS_FILTERS.items() if key != "year"}
+    result = tasks.get_data({**rest, "year__GE": 2012, "year__LE": 2012}, split_by_year=True)
+    assert (len(result.data), result.meta.total) == (117, None)
+    assert result.meta.notes == [WITHHELD_NOTE]
+
+
+def field_docstrings() -> dict[str, str]:
+    """Each field of the classes of ``models.py`` with the string below it, its docstring."""
+    from xippios.usda.nass import models
+
+    tree = ast.parse(Path(models.__file__).read_text(encoding="utf-8"))
+    found: dict[str, str] = {}
+    for cls in (node for node in tree.body if isinstance(node, ast.ClassDef)):
+        for field, after in zip(cls.body, cls.body[1:], strict=False):
+            if (
+                isinstance(field, ast.AnnAssign)
+                and isinstance(field.target, ast.Name)
+                and isinstance(after, ast.Expr)
+                and isinstance(after.value, ast.Constant)
+                and isinstance(after.value.value, str)
+            ):
+                found[field.target.id] = after.value.value
+    return found
+
+
+def test_the_printed_fields_say_where_a_code_is_explained() -> None:
+    """The docstrings of ``value``, ``value_number``, ``cv_percent`` and
+    ``cv_percent_number`` say that a code may stand in place of the figure, that
+    ``VALUE_CODES`` holds what it means in the glossary's words and that an answer of
+    ``get_data`` says it in ``meta.notes``."""
+    fields = field_docstrings()
+    computed = QuickStatsRecord.model_computed_fields
+    docstrings = {
+        "value": fields.get("value"),
+        "value_number": computed["value_number"].description,
+        "cv_percent": fields.get("cv_percent"),
+        "cv_percent_number": computed["cv_percent_number"].description,
+    }
+    for name, docstring in docstrings.items():
+        flat = " ".join((docstring or "").replace("``", "").split())
+        for words in ("(D)", "VALUE_CODES", "Quick Stats Glossary", "get_data", "meta.notes"):
+            assert words in flat, (name, words)
 
 
 # --- One filter a column and a whole year (https://github.com/xippios/sdk-usda-nass/issues/45) ---

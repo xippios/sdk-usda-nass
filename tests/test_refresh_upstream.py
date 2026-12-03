@@ -3,15 +3,27 @@
 The frame, ``xippios.core.refresh``, fetches through the client it is given, checks the
 attribution, writes ``FETCHED.md``, its row of ``OBSERVED.md`` among them, and the files,
 and compares them in ``--check``; core's own tests hold each of those (sdk-core ADR-0062).
-What stays the package's is what its ``Snapshot`` declares and its hook ``reduce``. Nothing
-here sends a request.
+What stays the package's is what its ``Snapshot`` declares and its hook ``reduce``, the
+glossary's text read from its PDF among it. A run's three requests, the one retry a page
+that the frame allows and its stop at a page that fails twice are held here too, since the
+snapshot's capture is a networked run with a count. Nothing here sends a request but to a
+route of respx, and a run writes under ``tmp_path`` alone.
 """
 
 import importlib.util
+import tomllib
+from collections.abc import Callable
+from dataclasses import replace
+from io import BytesIO
 from pathlib import Path
 from types import ModuleType
 
-from xippios.core.refresh import Snapshot
+import httpx
+import pytest
+import respx
+from pypdf import PdfWriter
+from pypdf.generic import ContentStream, DictionaryObject, NameObject
+from xippios.core.refresh import Page, Response, Snapshot, run, upstream
 
 from xippios.usda.nass._client import client
 
@@ -19,6 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "refresh_upstream.py"
 API = "https://quickstats.nass.usda.gov/api"
 PARAM_DEFINE = "https://quickstats.nass.usda.gov/param_define"
+GLOSSARY = "https://quickstats.nass.usda.gov/src/glossary.pdf"
 
 
 def load_script() -> ModuleType:
@@ -33,17 +46,19 @@ def load_script() -> ModuleType:
 script = load_script()
 
 
-def test_the_snapshot_declares_the_two_pages_with_the_converter() -> None:
-    """The api page and the column definitions, each kept as Markdown by ``reduce``, the
-    snapshot written under ``docs/upstream/`` of the repository and fetched through the
+def test_the_snapshot_declares_the_three_pages_with_their_converters() -> None:
+    """The api page, the column definitions and the Quick Stats Glossary, which defines the
+    codes that a record prints in place of a figure, each kept as Markdown by ``reduce``,
+    the snapshot written under ``docs/upstream/`` of the repository and fetched through the
     package's own client, which sends no key, since no page is a keyed sample: a run sends
-    2 requests."""
+    3 requests (https://github.com/xippios/sdk-usda-nass/issues/53)."""
     snapshot = script.SNAPSHOT
     assert isinstance(snapshot, Snapshot)
     assert (snapshot.name, snapshot.slug) == ("USDA NASS Quick Stats", "usda-nass")
     assert [(page.url, page.file, page.status) for page in snapshot.pages] == [
         (API, "api.md", 200),
         (PARAM_DEFINE, "param_define.md", 200),
+        (GLOSSARY, "glossary.md", 200),
     ]
     assert snapshot.reduce is script.reduce
     assert snapshot.out == ROOT / "docs/upstream"
@@ -67,3 +82,229 @@ def test_the_attribution_and_the_words_that_state_nothing() -> None:
         assert words.casefold() not in {"terms of service", "terms and conditions"}, words
     assert "agree to the NASS Terms of Service" in snapshot.vocabulary
     assert "subject to the terms and conditions of this Agreement" in snapshot.vocabulary
+
+
+def test_pypdf_is_pinned_in_the_dev_group_and_named_in_the_capture() -> None:
+    """The glossary's text is read by pypdf, the source's own dependency and never core's,
+    pinned in the dev group beside markdownify, so that a refresh reads the PDF alike, and
+    ``FETCHED.md``'s "How this is captured" names its version (conventions §3; sdk-core
+    ADR-0062, decision 1)."""
+    from importlib.metadata import version
+
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    dev = project["dependency-groups"]["dev"]
+    assert f"pypdf=={version('pypdf')}" in dev
+    assert "pypdf" not in " ".join(project["project"]["dependencies"])
+    assert f"pypdf {version('pypdf')}" in " ".join(script.CAPTURE.split())
+
+
+def pdf_of(*pages: list[str]) -> bytes:
+    """A PDF of one page a list of lines, in Helvetica, as pypdf writes one in memory: the
+    lines that NASS's glossary prints, its title, its heading Abbreviations and its lines of
+    ``D`` and ``Z``, in the shape that the script reads, a PDF with a text layer."""
+    writer = PdfWriter()
+    helvetica = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Helvetica"),
+        }
+    )
+    for lines in pages:
+        page = writer.add_blank_page(width=612, height=792)
+        fonts = DictionaryObject({NameObject("/F1"): helvetica})
+        page[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): fonts})
+        escaped = (
+            line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)") for line in lines
+        )
+        shown = "".join(f"({line}) Tj T* " for line in escaped)
+        content = ContentStream(None, writer)
+        content.set_data(f"BT /F1 12 Tf 14 TL 72 720 Td {shown}ET".encode("latin-1"))
+        page.replace_contents(content)
+    buffer = BytesIO()
+    writer.write(buffer)
+    return buffer.getvalue()
+
+
+TITLE = "Quick Stats Glossary (January 2015)"
+WITHHELD = "D Withheld to avoid disclosing data for individual operations."
+ROUNDING = "Z Less than half the rounding unit."
+
+
+def glossary_answer(body: bytes) -> Response:
+    """The glossary's answer that ``reduce`` reads, ``body`` with the PDF's type.
+
+    The answer built here is an input of the test, not an answer from Quick Stats."""
+    return Response(GLOSSARY, 200, body, "application/pdf", None, None, ())
+
+
+GLOSSARY_PAGE = Page(GLOSSARY, "glossary.md")
+
+
+def test_the_glossary_is_its_pdfs_text_page_by_page() -> None:
+    """``reduce`` reads the glossary's PDF with pypdf and keeps each page's text in a fenced
+    block under its number, so that its lines, an abbreviation and the words beside it,
+    stand as the PDF prints them and no Markdown joins them; white space at the end of a
+    line and around a page goes, and a run of blank lines becomes one."""
+    body = pdf_of([f"  {TITLE}", " ", " ", "Abbreviations   ", f"{WITHHELD}  "], [ROUNDING, " "])
+    written = script.reduce(GLOSSARY_PAGE, glossary_answer(body)).decode("utf-8")
+    assert written == (
+        f"## Page 1\n\n```text\n{TITLE}\n\nAbbreviations\n{WITHHELD}\n```\n\n"
+        f"## Page 2\n\n```text\n{ROUNDING}\n```\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("body", "refusal"),
+    [
+        (b"<html><body>Not Found</body></html>", "pypdf reads no PDF in its body"),
+        (b"", "pypdf reads no PDF in its body"),
+        (pdf_of([TITLE, ROUNDING]), "it has no section Abbreviations"),
+        (pdf_of([]), "it has no section Abbreviations"),
+    ],
+    ids=["html", "empty", "no-abbreviations", "no-text"],
+)
+def test_a_glossary_that_defines_no_code_stops_the_run_before_anything_is_written(
+    body: bytes, refusal: str
+) -> None:
+    """Where the glossary defines no code, the script stops the run: an HTML page, an empty
+    body and two PDFs, one without the heading Abbreviations and one without text, each
+    handed to ``reduce`` by ``glossary_answer``. ``reduce`` raises the frame's ``changed``,
+    which says that nothing was written, so the snapshot keeps no glossary without its
+    codes (https://github.com/xippios/sdk-usda-nass/issues/53)."""
+    with pytest.raises(SystemExit, match=refusal) as stopped:
+        script.reduce(GLOSSARY_PAGE, glossary_answer(body))
+    assert str(stopped.value).startswith(f"{GLOSSARY} changed: ")
+    assert "Nothing was written." in str(stopped.value)
+
+
+# --- a run: one request a page, each page asked once more at most, a stop writes nothing ---
+
+
+TABLE = (
+    '<table><tr><td colspan="3">The Data Value</td></tr><tr><td>value</td><td>24</td>'
+    "<td>Published data value or suppression reason code.</td></tr></table>"
+)
+
+
+def composed_pages() -> dict[str, httpx.Response]:
+    """NOT RECORDED: the three pages composed in memory from what the snapshot documents,
+    the api page's two statements of the attribution, a row of the column table that spans
+    its three columns and the glossary's title, heading and line of ``D``, in the shapes the
+    script reads, the pages' ``div#indexbody`` and a PDF with a text layer (conventions §10,
+    kind 2). The tests assert what is sent and written, not what NASS serves."""
+    terms = (
+        "<p>NASS API Terms of Service</p><p>This product uses the NASS API but is not "
+        "endorsed or certified by NASS.</p>"
+    )
+    html = "text/html; charset=utf-8"
+    return {
+        API: httpx.Response(
+            200,
+            content=f'<html><body><div id="indexbody">{terms}{TABLE}</div></body></html>',
+            headers={"Content-Type": html},
+        ),
+        PARAM_DEFINE: httpx.Response(
+            200,
+            content=f'<html><body><div id="indexbody">{TABLE}</div></body></html>',
+            headers={"Content-Type": html},
+        ),
+        GLOSSARY: httpx.Response(
+            200,
+            content=pdf_of([TITLE, "Abbreviations", WITHHELD, ROUNDING]),
+            headers={"Content-Type": "application/pdf"},
+        ),
+    }
+
+
+def serve(
+    respx_mock: respx.MockRouter, failures: dict[str, int] | None = None
+) -> dict[str, respx.Route]:
+    """Each page's route, which answers HTTP 503 as often as ``failures`` gives for it, then
+    its composed page.
+
+    NOT RECORDED: the 503 is a body of no shape that NASS was seen to send, to show that the
+    frame of core retries a page once and stops at its second failure (conventions §10,
+    kind 5)."""
+    pages = composed_pages()
+    left = dict(failures or {})
+
+    def answer(url: str) -> Callable[[httpx.Request], httpx.Response]:
+        def respond(request: httpx.Request) -> httpx.Response:
+            if left.get(url, 0) > 0:
+                left[url] -= 1
+                return httpx.Response(503)
+            page = pages[url]
+            return httpx.Response(page.status_code, content=page.content, headers=page.headers)
+
+        return respond
+
+    return {url: respx_mock.get(url).mock(side_effect=answer(url)) for url in pages}
+
+
+def calls(routes: dict[str, respx.Route]) -> list[int]:
+    return [route.call_count for route in routes.values()]
+
+
+@pytest.fixture
+def snapshot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Snapshot:
+    """The script's snapshot written under ``tmp_path``, with no pause and no wait before a
+    retry, so that a run takes no time; the requests stay those the frame sends."""
+    monkeypatch.setattr(upstream, "RETRY_PAUSE", 0.0)
+    declared: Snapshot = script.SNAPSHOT
+    return replace(declared, out=tmp_path, pause=0.0)
+
+
+def test_a_run_sends_one_request_a_page_and_a_check_as_many(
+    snapshot: Snapshot, respx_mock: respx.MockRouter, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The capture of the plan's networked run: one request for each of the three pages,
+    which the frame counts and prints, the three files and ``FETCHED.md`` written with the
+    glossary's row; then ``--check``, three requests more, which writes nothing and finds
+    the snapshot current."""
+    routes = serve(respx_mock)
+    assert run(snapshot, []) == 0
+    assert calls(routes) == [1, 1, 1]
+    printed = capsys.readouterr().out
+    assert "3 requests sent, each redirect and retry counted" in printed
+    out = snapshot.out
+    assert sorted(path.name for path in out.iterdir()) == [
+        "FETCHED.md",
+        "api.md",
+        "glossary.md",
+        "param_define.md",
+    ]
+    assert WITHHELD in (out / "glossary.md").read_text(encoding="utf-8")
+    assert f"| glossary.md | {GLOSSARY} |" in (out / "FETCHED.md").read_text(encoding="utf-8")
+    written = {path.name: path.read_bytes() for path in out.iterdir()}
+    assert run(snapshot, ["--check"]) == 0
+    assert calls(routes) == [2, 2, 2]
+    printed = capsys.readouterr().out
+    assert "3 requests sent, each redirect and retry counted" in printed
+    assert "The snapshot is current" in printed
+    assert {path.name: path.read_bytes() for path in out.iterdir()} == written
+
+
+def test_a_run_asks_each_page_once_more_at_most(
+    snapshot: Snapshot, respx_mock: respx.MockRouter, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The run's most: each page fails once with HTTP 503 and is asked once more, so a run
+    sends 6 requests, and a ``--check`` as many, and still writes every file."""
+    routes = serve(respx_mock, failures={API: 1, PARAM_DEFINE: 1, GLOSSARY: 1})
+    assert run(snapshot, []) == 0
+    assert calls(routes) == [2, 2, 2]
+    assert "6 requests sent, each redirect and retry counted" in capsys.readouterr().out
+    assert (snapshot.out / "glossary.md").is_file()
+
+
+def test_a_page_that_fails_twice_stops_the_run_and_nothing_is_written(
+    snapshot: Snapshot, respx_mock: respx.MockRouter, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The glossary, the last page, fails twice: the frame stops after its one retry, with
+    the two pages before it fetched and nothing written, and prints the 4 requests sent."""
+    routes = serve(respx_mock, failures={GLOSSARY: 2})
+    with pytest.raises(SystemExit, match="after one retry"):
+        run(snapshot, [])
+    assert calls(routes) == [1, 1, 2]
+    assert "4 requests sent, each redirect and retry counted" in capsys.readouterr().out
+    assert list(snapshot.out.iterdir()) == []
