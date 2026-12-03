@@ -226,8 +226,12 @@ def validate_filters(filters: Filters, *, split_by_year: bool = False) -> dict[s
     (``docs/upstream/OBSERVED.md``, "An unknown column is ignored", "An unknown value counts
     0", "One bound on year a query", "Two bounds on week_ending" and "A malformed year: HTTP
     500"). A key is ``<column>`` or ``<column>__<OPERATOR>``, and one column takes one key,
-    a rule of the package's own: the recordings back it on ``year`` and ``week_ending``
-    alone, and no two keys on a third column were sent.
+    which the README's ``## Scope`` names among the documented choices that a caller cannot
+    make (https://github.com/xippios/sdk-usda-nass/issues/45): the recordings show Quick
+    Stats mishandling a pair on ``year`` and on ``week_ending`` alone, as above, and the
+    other pairs, such as two bounds on ``load_time`` or ``__LIKE`` with ``__NOT_LIKE`` on
+    ``short_desc``, are refused by the package's rule alone, since no recording shows what
+    Quick Stats does with them.
     The value of a bare key that names a packaged parameter (``PACKAGED_PARAMS``) must be in
     its packaged list, compared without regard to case as Quick Stats compares it, and the
     value of ``year``, bare or with a comparison, must be a whole year; a key with another
