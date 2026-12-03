@@ -3,16 +3,19 @@
 The frame, ``xippios.core.refresh``, fetches every list before it writes one, each request
 sent once and counted, writes the packaged files and the provenance rows of
 ``reference/README.md``, and takes ``--only`` and ``--render-only``; core's own tests hold
-each (sdk-core ADR-0062). What stays the package's is its one ``Lists`` of nine ``Listed``,
-its fetch, ``columns.csv``, parsed from the HTML column table the snapshot keeps in
-``docs/upstream/param_define.md`` before the first request and written after the last on a
-full run (conventions §3), and the read timeout of 300 seconds. These tests read the
-committed snapshot and files, write under ``tmp_path`` alone and send no request but to a
-route of respx; no test runs the frame's fetches, which write into the package itself.
+each (sdk-core ADR-0062). What stays the package's is its one ``Lists`` of ten ``Listed``,
+the fetch of the nine parameter lists, the column table, which the script makes from the
+HTML table that the snapshot keeps in ``docs/upstream/param_define.md`` and no request
+(conventions §3), and the read timeout of 300 seconds. These tests read the committed
+snapshot and files, write under ``tmp_path`` alone and send no request but to a route of
+respx: a run of the frame, which writes into the package it names, runs on a copy of the
+package's ``reference/`` there.
 """
 
-import csv
 import importlib.util
+import shutil
+from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 from types import ModuleType
 
@@ -29,7 +32,8 @@ from xippios.usda.nass.params import PACKAGE, PACKAGED_PARAMS
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "refresh_reference.py"
 REFERENCE = ROOT / "src" / "xippios" / "usda" / "nass" / "reference"
-COLUMNS = REFERENCE / "columns.csv"
+PARAM_DEFINE = "https://quickstats.nass.usda.gov/param_define"
+"""The page that the column table is made from, in its snapshot."""
 
 
 def load_script() -> ModuleType:
@@ -44,38 +48,36 @@ def load_script() -> ModuleType:
 script = load_script()
 
 
-def test_columns_from_snapshot_equals_the_committed_columns_csv() -> None:
-    rows = script.columns_from_snapshot()
-    with COLUMNS.open(newline="", encoding="utf-8") as handle:
-        assert rows == list(csv.DictReader(handle))
-    assert script.columns_csv(rows).encode("utf-8") == COLUMNS.read_bytes()
+# --- the declaration: one Lists of the column table and the nine parameter lists, no enum ---
 
 
-# --- the declaration: one Lists of the nine parameter lists, no enum ---
-
-
-def test_the_script_declares_the_nine_packaged_lists_in_one_lists() -> None:
-    """The nine parameter lists that the package declares it ships, each from
-    ``get_param_values`` and none with an enum, so the frame leaves ``enums.py`` alone, and
-    the column table's parse and write as the declaration's two hooks (sdk-core ADR-0062;
+def test_the_script_declares_the_ten_packaged_lists_in_one_lists() -> None:
+    """The lists that the package declares it ships, the column table first, so that a table
+    which does not read stops a full run before its first request, then the nine parameter
+    lists, each from ``get_param_values``. None makes an enum, so the frame leaves
+    ``enums.py`` alone, and no hook writes a file beside the lists (sdk-core ADR-0062;
     https://github.com/xippios/sdk-core/issues/482)."""
+    from xippios.usda.nass import params
+
     lists = script.LISTS
     assert isinstance(lists, Lists)
     assert (lists.package, lists.client, lists.quota_header) == (PACKAGE, client, None)
-    assert tuple(lists.packaged) == PACKAGED_PARAMS
+    assert tuple(lists.packaged) == params.PACKAGED_LISTS
     assert all(isinstance(listed, Listed) for listed in lists.lists)
-    assert [listed.name for listed in lists.lists] == list(PACKAGED_PARAMS)
-    assert len(lists.lists) == 9
-    for listed in lists.lists:
+    assert [listed.name for listed in lists.lists] == ["columns", *PACKAGED_PARAMS]
+    assert len(lists.lists) == 10
+    table, *values = lists.lists
+    assert (table.endpoint, table.enum) == (PARAM_DEFINE, None)
+    for listed in values:
         assert (listed.endpoint, listed.enum) == ("get_param_values", None), listed.name
-    assert lists.before == script.COLUMNS_CSV.before
-    assert lists.after == script.COLUMNS_CSV.after
+    assert (lists.before, lists.after) == (None, None)
     assert not (REFERENCE.parent / "enums.py").exists()
 
 
 def test_each_origin_is_the_row_reference_readme_holds() -> None:
     """The frame writes the provenance rows from each list's origin, so the origins give
-    the rows as committed: the operation and its parameter."""
+    the rows as committed: the operation and its parameter, or the snapshot's file and its
+    page."""
     readme = (REFERENCE / "README.md").read_text(encoding="utf-8")
     rows = {
         line.split(" | ")[0].removeprefix("| `").removesuffix("`"): line.split(" | ")[1]
@@ -105,40 +107,113 @@ async def test_a_parameter_list_is_fetched_at_the_wrappers_retrieved_at(
     assert route.call_count == 1
 
 
-# --- columns.csv: parsed before the first request, written after the last on a full run ---
+# --- the column table: made from the snapshot, with its time and no request ---
 
 
-def test_columns_csv_stops_the_run_before_any_request_when_the_table_does_not_parse(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def snapshot_row() -> tuple[str, str]:
+    """The page's URL and the time of its fetch, from its row in ``FETCHED.md``."""
+    fetched = (ROOT / "docs" / "upstream" / "FETCHED.md").read_text(encoding="utf-8")
+    (row,) = [line for line in fetched.splitlines() if line.startswith("| param_define.md |")]
+    _, _, url, when, *_ = (cell.strip() for cell in row.split("|"))
+    return url, when
+
+
+def test_the_column_table_is_the_snapshots_with_the_snapshots_time() -> None:
+    """The committed ``columns.json`` is what the script makes of the committed snapshot: the
+    39 rows of its table, the page's URL as the ``endpoint`` and the time that the snapshot
+    records for the page, not the time of the run (sdk-core ADR-0041, decision 1). A refresh
+    of the snapshot fails here until ``--only columns`` was run after it."""
+    url, when = snapshot_row()
+    made = script.read_columns()
+    assert (made.param, made.endpoint, url) == ("columns", PARAM_DEFINE, PARAM_DEFINE)
+    assert made.fetched == datetime.fromisoformat(when)
+    assert len(made.records) == 39
+    assert made.records[0] == {
+        "column": "source_desc",
+        "dimension": 'The "WHAT" (or Commodity) dimension',
+        "max_length": 60,
+        "definition": (
+            "Source of data (CENSUS or SURVEY). Census program includes the Census of Ag as "
+            "well as follow up projects. Survey program includes national, state, and county "
+            "surveys."
+        ),
+    }
+    assert made == PackagedList.load(PACKAGE, "columns")
+
+
+def copied_package(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Lists:
+    """The script's declaration on a package of its own under ``tmp_path``, with a copy of
+    the committed ``reference/``, so that a run of the frame writes there alone."""
+    shutil.copytree(REFERENCE, tmp_path / "copied_nass" / "reference")
+    (tmp_path / "copied_nass" / "__init__.py").touch()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.syspath_prepend(str(tmp_path))
+    declared: Lists = script.LISTS
+    return replace(declared, package="copied_nass")
+
+
+def contents(reference: Path) -> dict[str, bytes]:
+    return {path.name: path.read_bytes() for path in reference.iterdir()}
+
+
+def test_a_run_for_the_columns_alone_sends_nothing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    respx_mock: respx.MockRouter,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """A snapshot whose table the parser cannot read stops the run in ``before``, which
-    the frame calls before its first request."""
-    snapshot = tmp_path / "param_define.md"
-    snapshot.write_text(
-        "| Column or Header Name | Max Length | Definition |\n| --- | --- | --- |\n",
-        encoding="utf-8",
-    )
-    monkeypatch.setattr(script, "PARAM_DEFINE", snapshot)
-    monkeypatch.setattr(script, "COLUMNS", tmp_path / "columns.csv")
-    rebuild = script.ColumnsCsv()
-    with pytest.raises(SystemExit, match="no HTML column table"):
-        rebuild.before()
-    assert not (tmp_path / "columns.csv").exists()
+    """``--only columns`` writes the column table and its provenance row again, as committed,
+    with no request: respx is active with no route mounted, and the frame counts none. It
+    keeps every other list's file."""
+    lists = copied_package(tmp_path, monkeypatch)
+    reference = tmp_path / "copied_nass" / "reference"
+    (reference / "columns.json").unlink()
+    assert run(lists, ["--only", "columns"]) == 0
+    assert not respx_mock.calls
+    printed = capsys.readouterr().out
+    assert "requests sent: 0; quota left: not reported" in printed
+    assert f"columns.json: 39 records from {PARAM_DEFINE}" in printed
+    assert contents(reference) == contents(REFERENCE)
 
 
-def test_columns_csv_is_written_after_a_full_run_alone(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("name", "page", "refusal"),
+    [
+        (
+            "PARAM_DEFINE",
+            "| Column or Header Name | Max Length | Definition |\n| --- | --- | --- |\n",
+            "no HTML column table",
+        ),
+        (
+            "PARAM_DEFINE",
+            "<table><tr><td>Column or Header Name</td><td>Max Length</td><td>Definition</td></tr>"
+            '<tr><td colspan="3">The Data Value</td></tr>'
+            "<tr><td>value</td><td>long</td><td>Published data value.</td></tr></table>",
+            "unexpected row in .*'value', 'long'",
+        ),
+        ("FETCHED", "# Upstream documentation snapshot\n", "no row for param_define.md"),
+    ],
+    ids=["no-table", "no-length", "no-row-in-fetched"],
+)
+def test_a_snapshot_that_does_not_read_stops_a_full_run_before_any_request(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    respx_mock: respx.MockRouter,
+    name: str,
+    page: str,
+    refusal: str,
 ) -> None:
-    """``--only`` keeps every other file as it is, ``columns.csv`` among them."""
-    written = tmp_path / "columns.csv"
-    monkeypatch.setattr(script, "COLUMNS", written)
-    rebuild = script.ColumnsCsv()
-    rebuild.before()
-    lists = {name: PackagedList.load(PACKAGE, name) for name in PACKAGED_PARAMS}
-    rebuild.after({"state_alpha": lists["state_alpha"]})
-    assert not written.exists()
-    rebuild.after(lists)
-    assert written.read_bytes() == COLUMNS.read_bytes()
+    """Each page is an input of the test, not an answer from Quick Stats. A column table that
+    the script cannot read, or a snapshot without the page's row, stops a full run before its
+    first request, and the frame writes nothing."""
+    lists = copied_package(tmp_path, monkeypatch)
+    changed = tmp_path / getattr(script, name).name
+    changed.write_text(page, encoding="utf-8")
+    monkeypatch.setattr(script, name, changed)
+    with pytest.raises(SystemExit, match=refusal):
+        run(lists, [])
+    assert not respx_mock.calls
+    assert contents(tmp_path / "copied_nass" / "reference") == contents(REFERENCE)
 
 
 # --- the read timeout around the frame's run ---

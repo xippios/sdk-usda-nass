@@ -90,9 +90,13 @@ async def test_unknown_columns_are_ignored_upstream(
     assert (await api.get_counts({"not_a_column": "x"})).payload.count == 57873464
 
 
+COLUMNS_LISTED = "list_columns() lists the columns (over MCP, the tool usda_nass_list_columns)."
+"""What a refusal of an unknown column ends with: the task that lists them, and its tool
+(conventions §8), where it named a file of the repository that the package does not ship
+(https://github.com/xippios/sdk-usda-nass/issues/47)."""
 UNKNOWN_COLUMN = (
     "'comodity_desc' is not a Quick Stats column; did you mean commodity_desc, domaincat_desc, "
-    "domain_desc? Nothing was sent. Columns are defined in docs/upstream/param_define.md."
+    f"domain_desc? Nothing was sent. {COLUMNS_LISTED}"
 )
 UNKNOWN_OPERATOR = (
     "'year__GTE': unknown operator 'GTE'; use one of __LE, __LT, __GT, __GE, __LIKE, "
@@ -124,6 +128,18 @@ def test_unknown_filter_keys_are_rejected_before_any_call(
     assert not respx_mock.calls
 
 
+def test_a_column_in_another_case_is_refused_with_the_column_named(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """The closest columns are found without regard to case, as core's ``closest`` reads a
+    name, so a filter key and a ``param`` in upper case are led to the column."""
+    with pytest.raises(InvalidRequestError, match=r"did you mean commodity_desc[,?]"):
+        tasks.count_data({"COMMODITY_DESC": "CORN"})
+    with pytest.raises(InvalidRequestError, match=r"did you mean commodity_desc[,?]"):
+        tasks.list_param_values("COMMODITY_DESC")
+    assert not respx_mock.calls
+
+
 def test_every_documented_operator_passes_validation(
     replay_fixture: Callable[[str, str], respx.Route],
 ) -> None:
@@ -135,17 +151,38 @@ def test_every_documented_operator_passes_validation(
         assert tasks.count_data({key: "x"}).data == 22345
 
 
+def documented_operators() -> dict[str, str]:
+    """Each operator of the snapshot's section ``Operators`` in ``docs/upstream/api.md`` with
+    its sign, in the document's order: ``{"LE": "<=", ..., "NE": "not equal"}``."""
+    snapshot = Path(__file__).parents[1] / "docs" / "upstream" / "api.md"
+    section = snapshot.read_text(encoding="utf-8").partition("\n### Operators\n")[2]
+    assert section, "the snapshot has a section Operators"
+    return dict(re.findall(r"^__([A-Z_]+) = (.+?)\s*$", section, flags=re.MULTILINE))
+
+
 def test_the_operators_are_those_the_snapshot_lists() -> None:
     """``OPERATORS``, written by hand, holds the operators of the snapshot's section
     ``Operators`` in ``docs/upstream/api.md``, in its order, so an operator that the
     document adds or drops fails here (conventions §10; sdk-core ADR-0061, decision 12)."""
     from xippios.usda.nass.params import OPERATORS
 
-    snapshot = Path(__file__).parents[1] / "docs" / "upstream" / "api.md"
-    section = snapshot.read_text(encoding="utf-8").partition("\n### Operators\n")[2]
-    assert section, "the snapshot has a section Operators"
-    documented = tuple(re.findall(r"^__([A-Z_]+) = ", section, flags=re.MULTILINE))
+    documented = tuple(documented_operators())
     assert documented == OPERATORS == ("LE", "LT", "GT", "GE", "LIKE", "NOT_LIKE", "NE")
+
+
+@pytest.mark.anyio
+async def test_the_columns_tool_gives_each_operator_with_the_snapshots_sign() -> None:
+    """``usda_nass_list_columns`` says in its description how a column takes an operator,
+    each of the seven with the sign that the snapshot gives it, so an agent that lists the
+    columns can write a filter's key (conventions §10; sdk-core ADR-0061, decision 12;
+    https://github.com/xippios/sdk-usda-nass/issues/47)."""
+    tools = {tool.name: tool for tool in await server.list_tools()}
+    description = " ".join((tools["usda_nass_list_columns"].description or "").split())
+    signs = documented_operators()
+    assert (len(signs), signs["LE"], signs["NE"]) == (7, "<=", "not equal")
+    listed = ", ".join(f"``__{operator}`` ({sign})" for operator, sign in signs.items())
+    assert listed in description
+    assert len(description) < 1000
 
 
 def test_query_too_large_is_an_invalid_request_for_http_too() -> None:
@@ -837,10 +874,64 @@ async def test_a_cut_list_answer_names_its_offset_and_the_calls_after_it_return_
     assert route.call_count == 1
 
 
-def test_list_param_values_of_a_name_the_column_table_lacks_is_refused(
+@pytest.mark.parametrize(
+    ("param", "refusal"),
+    [
+        ("comodity_desc", UNKNOWN_COLUMN),
+        (
+            "not_a_column",
+            f"'not_a_column' is not a Quick Stats column. Nothing was sent. {COLUMNS_LISTED}",
+        ),
+    ],
+    ids=["near-a-column", "near-none"],
+)
+def test_list_param_values_of_a_name_the_column_table_lacks_is_refused_before_any_call(
+    respx_mock: respx.MockRouter, param: str, refusal: str
+) -> None:
+    """A name that no column of the packaged table holds is refused before a request, in the
+    words of the refusal of the same name as a filter's key, where Quick Stats refused it
+    with HTTP 400. The class stays ``InvalidRequestError``, the one that the caller caught
+    before, and no ``UnknownCode``, since upstream refuses such a name itself (conventions
+    §5; sdk-core ADR-0041, decision 8; https://github.com/xippios/sdk-usda-nass/issues/47).
+    No route is mounted, so a request would fail loudly."""
+    with pytest.raises(InvalidRequestError) as info:
+        tasks.list_param_values(param)
+    assert not isinstance(info.value, UnknownCode)
+    assert str(info.value) == refusal
+    with pytest.raises(InvalidRequestError) as as_a_key:
+        tasks.count_data({param: "CORN"})
+    assert str(as_a_key.value) == refusal
+    assert not respx_mock.calls
+
+
+@pytest.mark.anyio
+async def test_an_unknown_param_is_refused_over_mcp_and_http_before_any_call(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """The refusal reaches an agent and an HTTP caller with the column named, and nothing is
+    sent: no route is mounted."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from xippios.usda.nass.http import router
+
+    text = await mcp_call_text(server, "usda_nass_list_param_values", {"param": "comodity_desc"})
+    assert text == f"error: InvalidRequestError: {UNKNOWN_COLUMN}"
+    app = FastAPI()
+    app.include_router(router)
+    refused = TestClient(app).get("/usda-nass/list_param_values", params={"param": "comodity_desc"})
+    assert refused.status_code == 422
+    assert refused.json()["title"] == "InvalidRequestError"
+    assert refused.json()["detail"] == UNKNOWN_COLUMN
+    assert not respx_mock.calls
+
+
+@pytest.mark.anyio
+async def test_the_wrapper_maps_upstreams_refusal_of_a_name_the_column_table_lacks(
     replay_fixture: Callable[[str, str], respx.Route],
 ) -> None:
-    """Quick Stats answers ``get_param_values`` of ``not_a_column``, a name that no column of
+    """Characterisation at layer 1, which the task's check keeps a caller from reaching:
+    Quick Stats answers ``get_param_values`` of ``not_a_column``, a name that no column of
     the packaged table holds, with HTTP 400 ``no value``: upstream's refusal of the call as
     given, an ``InvalidRequestError`` that names the parameter and the request (conventions
     §5; sdk-core ADR-0007, amendment 2026-11-18, point b;
@@ -848,12 +939,12 @@ def test_list_param_values_of_a_name_the_column_table_lacks_is_refused(
     assert "not_a_column" not in {column.column for column in columns()}
     replay_fixture("get_param_values", "unknown_param")
     with pytest.raises(InvalidRequestError) as info:
-        tasks.list_param_values("not_a_column")
+        await api.get_param_values("not_a_column")
     # The request by core's request_description (https://github.com/xippios/sdk-usda-nass/issues/83);
-    # no column is close to the name, so the refusal points to the column definitions.
+    # no column is close to the name, so the refusal points to the task that lists them.
     assert str(info.value) == (
         "'not_a_column' is not a Quick Stats column. GET /api/get_param_values/ answered "
-        'HTTP 400 with "no value". Columns are defined in docs/upstream/param_define.md.'
+        f'HTTP 400 with "no value". {COLUMNS_LISTED}'
     )
 
 
@@ -869,24 +960,22 @@ def serve_no_value(respx_mock: respx.MockRouter, fixtures_dir: Path, name: str) 
     )
 
 
-def test_the_refusal_of_a_name_near_a_column_names_the_closest_columns(
+@pytest.mark.anyio
+async def test_the_wrappers_refusal_of_a_name_near_a_column_names_the_closest_columns(
     respx_mock: respx.MockRouter, fixtures_dir: Path
 ) -> None:
     """``comodity_desc``, a name that the packaged table lacks, answered with ``no value`` by
     ``serve_no_value``: the refusal names the closest columns that the caller can send in
-    its place, as ``validate_filters`` names them for the same name as a filter key
-    (conventions §5; https://github.com/xippios/sdk-usda-nass/pull/101)."""
+    its place, as the task's refusal of the same name does before a request (conventions §5;
+    https://github.com/xippios/sdk-usda-nass/pull/101)."""
     serve_no_value(respx_mock, fixtures_dir, "comodity_desc")
     with pytest.raises(InvalidRequestError) as info:
-        tasks.list_param_values("comodity_desc")
+        await api.get_param_values("comodity_desc")
     assert str(info.value) == (
         "'comodity_desc' is not a Quick Stats column; did you mean commodity_desc, "
         'domaincat_desc, domain_desc? GET /api/get_param_values/ answered HTTP 400 with "no '
-        'value". Columns are defined in docs/upstream/param_define.md.'
+        f'value". {COLUMNS_LISTED}'
     )
-    with pytest.raises(InvalidRequestError) as before:
-        tasks.count_data({"comodity_desc": "CORN"})
-    assert "did you mean commodity_desc, domaincat_desc, domain_desc?" in str(before.value)
 
 
 def test_list_param_values_of_a_column_answered_with_no_value_is_not_found(
@@ -925,9 +1014,133 @@ def test_packaged_parameters_are_answered_without_a_network_call(
     assert not respx_mock.calls
 
 
+# --- list_columns: the columns that a filter can name, from the package ---
+
+PARAM_DEFINE = "https://quickstats.nass.usda.gov/param_define"
+"""The page that defines the columns, the ``endpoint`` of the list made from it."""
+
+
+def test_list_columns_answers_the_39_columns_from_the_package(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """The 39 columns that a filter can name, each with its dimension, its maximum length and
+    its definition as the page ``param_define`` prints them, in its order, answered from the
+    package: no route is mounted, so a request would fail loudly. ``meta`` is core's of a
+    packaged list, the page's URL for the operation that the list lacks and the snapshot's
+    time (conventions §4; sdk-core ADR-0041, decision 1;
+    https://github.com/xippios/sdk-usda-nass/issues/47)."""
+    result = tasks.list_columns()
+    assert len(result.data) == 39
+    named = {column.column: column for column in result.data}
+    assert len(named) == 39
+    commodity = named["commodity_desc"]
+    assert commodity.dimension == 'The "WHAT" (or Commodity) dimension'
+    assert commodity.max_length == 80
+    assert commodity.definition == (
+        "The primary subject of interest (e.g., CORN, CATTLE, LABOR, TRACTORS, OPERATORS)."
+    )
+    assert (result.data[0].column, result.data[-1].column) == ("source_desc", "CV (%)")
+    assert result.meta.source == "usda-nass"
+    assert result.meta.endpoint == PARAM_DEFINE
+    assert result.meta.retrieved_at == fetched_as_written("columns")
+    assert (result.meta.vintage, result.meta.published_at, result.meta.total) == (None,) * 3
+    assert result.meta.request == {}
+    assert not respx_mock.calls
+
+
+@pytest.mark.anyio
+async def test_list_columns_over_mcp_and_http_answers_the_39_columns(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """The tool and the route answer the 39 columns whole, under the tool's default cap and
+    with no key, and send nothing: no route is mounted."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from xippios.usda.nass.http import router
+
+    rows = [column.model_dump(mode="json") for column in tasks.list_columns().data]
+    over_mcp = await mcp_call(server, "usda_nass_list_columns", {})
+    assert "note" not in over_mcp
+    app = FastAPI()
+    app.include_router(router)
+    over_http = TestClient(app).get("/usda-nass/list_columns")
+    assert over_http.status_code == 200, over_http.text
+    for payload in (over_mcp, over_http.json()):
+        assert payload["data"] == rows
+        assert len(payload["data"]) == 39
+        (commodity,) = [row for row in payload["data"] if row["column"] == "commodity_desc"]
+        assert (commodity["dimension"], commodity["max_length"]) == (
+            'The "WHAT" (or Commodity) dimension', 80,
+        )  # fmt: skip
+        assert payload["meta"]["endpoint"] == PARAM_DEFINE
+    assert not respx_mock.calls
+
+
+def test_the_column_table_is_a_packaged_list_beside_the_parameter_lists() -> None:
+    """``PACKAGED_LISTS`` names every list that the package ships, the column table and the
+    nine lists of a parameter's values, and the table is read with core's ``PackagedList``
+    alone: the CSV reader that the package had carried for its one CSV file is gone
+    (https://github.com/xippios/sdk-core/issues/473)."""
+    from xippios.usda.nass import params
+
+    assert list(params.PACKAGED_LISTS) == ["columns", *PACKAGED_PARAMS]
+    packaged = PackagedList.load(PACKAGE, "columns")
+    assert [column.model_dump() for column in columns()] == packaged.records
+    assert not hasattr(params, "load_csv")
+    assert not hasattr(params, "load_table")
+
+
+@pytest.mark.anyio
+async def test_the_instructions_give_the_order_of_the_calls() -> None:
+    """The server's instructions name the four tools in the order in which an agent needs
+    them: the columns, the values of one, the count and the data."""
+    tools = {tool.name for tool in await server.list_tools()}
+    named = re.findall(r"usda_nass_\w+", tasks.MCP_INSTRUCTIONS)
+    assert named == [
+        "usda_nass_list_columns",
+        "usda_nass_list_param_values",
+        "usda_nass_count_data",
+        "usda_nass_get_data",
+    ]
+    assert set(named) == tools
+
+
+@pytest.mark.anyio
+async def test_no_tools_text_names_a_file_that_the_package_does_not_ship() -> None:
+    """An agent of the installed package holds no file under ``docs/``, so the tools' texts
+    send it to ``list_columns`` by its tool for a column's definition
+    (https://github.com/xippios/sdk-usda-nass/issues/47)."""
+    tools = {tool.name: tool for tool in await server.list_tools()}
+    for name, tool in tools.items():
+        assert "docs/" not in f"{tool.description} {json.dumps(tool.input_schema)}", name
+    assert "docs/" not in tasks.MCP_INSTRUCTIONS
+    for name, argument in (
+        ("usda_nass_count_data", "filters"),
+        ("usda_nass_list_param_values", "param"),
+    ):
+        schema = tools[name].input_schema["properties"][argument]
+        assert "usda_nass_list_columns" in schema["description"], name
+
+
+@pytest.mark.parametrize("name", ["usda_nass_count_data", "usda_nass_get_data"])
+@pytest.mark.anyio
+async def test_the_text_of_filters_says_how_an_integer_for_a_packaged_list_is_refused(
+    name: str,
+) -> None:
+    """The text of ``filters`` names both refusals of a value: ``UnknownCode`` for one that
+    its packaged list lacks and ``InvalidRequestError`` for an integer, which
+    ``test_an_integer_for_a_packaged_list_of_text_is_refused_before_any_call`` holds
+    (https://github.com/xippios/sdk-usda-nass/issues/106)."""
+    tools = {tool.name: tool for tool in await server.list_tools()}
+    text = " ".join(tools[name].input_schema["properties"]["filters"]["description"].split())
+    assert "``UnknownCode``" in text
+    assert "an integer for one raises ``InvalidRequestError``" in text
+
+
 def test_the_package_ships_the_nine_lists_and_the_column_table() -> None:
     """``reference/`` holds a file for each of the nine parameters that upstream lists by
-    ``get_param_values``, ``columns.csv`` and its README, and no list of the package's own
+    ``get_param_values``, ``columns.json`` and its README, and no list of the package's own
     (https://github.com/xippios/sdk-core/issues/474): the progress stages and condition
     categories, which it derived from one year of data, left in 0.4.0, and the packaged
     ``unit_desc`` holds their values, among them the four named here."""
@@ -937,7 +1150,7 @@ def test_the_package_ships_the_nine_lists_and_the_column_table() -> None:
 
     shipped = sorted(entry.name for entry in files(PACKAGE).joinpath("reference").iterdir())
     lists = [f"{param}.json" for param in PACKAGED_PARAMS]
-    assert shipped == sorted(["README.md", "columns.csv", *lists])
+    assert shipped == sorted(["README.md", "columns.json", *lists])
     assert not hasattr(params, "DERIVED_LISTS")
     units = set(tasks.list_param_values("unit_desc").data)
     assert {"PCT PLANTED", "PCT HARVESTED", "PCT EXCELLENT", "PCT VERY POOR"} <= units
@@ -1063,18 +1276,19 @@ def test_the_package_contract_for_a_host() -> None:
 
 
 @pytest.mark.anyio
-async def test_the_package_serves_its_three_tasks_and_no_slice_of_them() -> None:
-    """The package wraps the three operations of Quick Stats and adds no task that fixes
+async def test_the_package_serves_its_four_tasks_and_no_slice_of_them() -> None:
+    """The package wraps the three operations of Quick Stats and lists its columns
+    (https://github.com/xippios/sdk-usda-nass/issues/47), and it adds no task that fixes
     filters for the caller (https://github.com/xippios/sdk-core/issues/474): the slices
     over ``api_GET`` left in 0.4.0 with their projections and value sets, and the query of
     each is one ``get_data`` call with the same filters. The package, its MCP server and
-    its router serve the same three tasks, and ``models`` holds the records of the three
-    operations alone."""
+    its router serve the same four tasks, and ``models`` holds the records of the three
+    operations and the column alone."""
     import xippios.usda.nass as package
     from xippios.usda.nass import models
     from xippios.usda.nass.http import router
 
-    assert tasks.__all__ == ["count_data", "get_data", "list_param_values"]
+    assert tasks.__all__ == ["count_data", "get_data", "list_columns", "list_param_values"]
     assert package.__all__ == ["__version__", *tasks.__all__]
     defined = {name.removesuffix("_async") for name in dir(tasks) if name.endswith("_async")}
     assert defined == set(tasks.__all__)
@@ -1088,8 +1302,9 @@ async def test_the_package_serves_its_three_tasks_and_no_slice_of_them() -> None
         for name, value in vars(models).items()
         if isinstance(value, type) and value.__module__ == models.__name__
     }
-    assert classes == {"ApiGetResponse", "GetCountsResponse", "QuickStatsRecord", "_Published"}
-    assert models.__all__ == ["ApiGetResponse", "Filters", "GetCountsResponse", "QuickStatsRecord"]
+    records = {"ApiGetResponse", "Column", "GetCountsResponse", "QuickStatsRecord"}
+    assert classes == {*records, "_Published"}
+    assert models.__all__ == sorted({*records, "Filters"})
 
 
 def test_the_readme_scope_names_what_no_caller_reaches() -> None:
