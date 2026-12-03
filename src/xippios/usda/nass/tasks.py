@@ -25,6 +25,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from xippios.core import (
+    Answer,
     Ceiling,
     InvalidRequestError,
     PackagedList,
@@ -82,8 +83,9 @@ MCP_CAPS: Mapping[str, ResultCap] = {
     "list_param_values": ResultCap(
         max_rows=1000,
         note=(
-            "a value past the cap is still accepted as a filter value by "
-            "usda_nass_count_data and usda_nass_get_data"
+            "narrow the list with filters, as usda_nass_count_data takes them; a value past "
+            "the cap is still accepted as a filter value by usda_nass_count_data and "
+            "usda_nass_get_data"
         ),
         paged=True,
     ),
@@ -93,17 +95,18 @@ MCP_CAPS: Mapping[str, ResultCap] = {
 ``list_param_values`` is the reference lookup an agent needs whole to form valid filters,
 and its lists run past the family's default of 200 rows, three of the nine packaged lists
 and lists fetched live among them (``docs/upstream/OBSERVED.md``, "The lists' lengths").
-Its cap keeps the default 64 KB.
+Its cap keeps the default 64 KB, and its note names ``filters``, which narrow a list
+(sdk-core ADR-0038, decision 3).
 
 Its cap is paged (sdk-core ADR-0047): the tool takes core's ``offset``, the rows already
 shown, the task runs again and the note of a cut answer ends with the call for the next
 rows. A second run sends upstream nothing, since nine lists are packaged and the client
-keeps every other for a day (ADR-0061, decision 9). ``get_data`` stays unpaged: a
-continuation would send its count and its data again, and its answer can pass the cache's
-bound. Its cap keeps the family's 200 rows or 64 KB, with a note of its own that names
-the filters that narrow a query, since the default note promises none (sdk-core ADR-0038,
-decision 3). ``count_data`` and ``list_columns``, whose 39 columns it holds whole, keep the
-default, 200 rows or 64 KB, with core's note.
+keeps every list it fetches, with ``filters`` or without, for a day (ADR-0061, decision 9).
+``get_data`` stays unpaged: a continuation would send its count and its data again, and its
+answer can pass the cache's bound. Its cap keeps the family's 200 rows or 64 KB, with a
+note of its own that names the filters that narrow a query, since the default note
+promises none (sdk-core ADR-0038, decision 3). ``count_data`` and ``list_columns``, whose
+39 columns it holds whole, keep the default, 200 rows or 64 KB, with core's note.
 """
 
 SPLIT = Ceiling(
@@ -211,11 +214,14 @@ async def count_data_async(filters: Filters) -> Result[int]:
             ``year`` (``2012``), ``freq_desc`` (``"ANNUAL"``). Operators are suffixes:
             ``__LE``, ``__LT``, ``__GT``, ``__GE``, ``__LIKE``, ``__NOT_LIKE``, ``__NE``,
             so ``{"commodity_desc": "CORN", "year__GE": 2012, "state_alpha": "VA"}``
-            counts corn records for Virginia from 2012 on. Quick Stats keeps one bound on
-            ``year`` per query: it counts ``year__GE`` with ``year__LE`` as ``year__GE``
-            alone, in either order, and drops ``year__GE`` beside ``year__LT``;
-            ``get_data`` with ``split_by_year`` fetches a two-sided year range year by year
-            and splits an over-limit ``year__GE`` range.
+            counts corn records for Virginia from 2012 on. One column takes one filter:
+            two, such as ``year__GE`` with ``year__LE``, raise ``InvalidRequestError``
+            before anything is sent, since Quick Stats keeps one of two bounds on ``year``
+            and on ``week_ending`` and would count another range; ``get_data`` with
+            ``split_by_year`` fetches a range of years year by year, or count each year
+            with ``year`` alone. ``year``, bare or with ``__LE``, ``__LT``, ``__GT``,
+            ``__GE`` or ``__NE``, takes a whole year, ``2012`` or ``"2012"``, and another
+            value raises ``InvalidRequestError`` before anything is sent.
     """
     checked = validate_filters(filters)
     answer = await api.get_counts(checked)
@@ -234,25 +240,19 @@ def _is_year(key: str) -> bool:
 
 
 def _year(filters: Mapping[str, str | int], key: str) -> int:
-    value = filters[key]
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        raise InvalidRequestError(
-            f"split_by_year: {key}={value!r} is not a year. Nothing was sent. Give a whole "
-            "year, e.g. 2022.",
-            source=SOURCE,
-        ) from None
+    """The year of ``year``, ``year__GE`` or ``year__LE``, a whole year by ``validate_filters``."""
+    return int(filters[key])
 
 
 def _years(filters: Mapping[str, str | int]) -> range:
     """The years ``split_by_year`` queries one by one, read from the year filters.
 
+    Each is a whole year, which ``validate_filters`` checked before.
+
     Raises:
         InvalidRequestError: The year filters are none of the three bounded forms, a
-            bound is not a whole year, a ``year__GE`` or ``year__LE`` is past the current
-            UTC year, or the range holds no year; before any request, so each refusal
-            says that nothing was sent.
+            ``year__GE`` or ``year__LE`` is past the current UTC year, or the range holds
+            no year; before any request, so each refusal says that nothing was sent.
     """
     now = datetime.now(UTC).year
     keys = sorted(key for key in filters if _is_year(key))
@@ -416,11 +416,12 @@ async def get_data_async(
             list holds text. A query that stays well under the limit names the commodity, the
             statistic, the level and the time, e.g.
             ``{"commodity_desc": "CORN", "statisticcat_desc": "AREA PLANTED",
-            "agg_level_desc": "STATE", "state_alpha": "VA", "year": 2012}``. Quick Stats
-            keeps one bound on ``year`` per query: it counts ``year__GE`` with
-            ``year__LE`` as ``year__GE`` alone, in either order, and drops ``year__GE``
-            beside ``year__LT``, so a two-sided year range is served only by
-            ``split_by_year``.
+            "agg_level_desc": "STATE", "state_alpha": "VA", "year": 2012}``. Two filters on
+            one column raise ``InvalidRequestError`` before anything is sent, as for
+            ``count_data``, since Quick Stats keeps one of two bounds on ``year`` and on
+            ``week_ending``; those on ``year`` only without ``split_by_year``, which reads
+            them itself, so a two-sided year range is served only by ``split_by_year``. A
+            ``year`` that is no whole year raises it too.
         split_by_year: ``True`` fetches the years one at a time where one call cannot serve
             them, splitting one call into at most 20 years in Python and over HTTP and 11
             by default on the MCP server, whose ``--split-years`` sets 1 to 20. The filters
@@ -453,7 +454,7 @@ async def get_data_async(
             seconds. ``meta.request`` carries ``split_by_year`` beside the filters.
             ``False``, the default, never splits.
     """
-    checked = validate_filters(filters)
+    checked = validate_filters(filters, split_by_year=split_by_year)
     years = _years(checked) if split_by_year else None
     request: dict[str, Any] = {**checked, "split_by_year": True} if split_by_year else checked
     if years is not None and "year__LE" in checked:
@@ -509,16 +510,28 @@ async def list_columns_async() -> Result[list[Column]]:
     return Result(data=columns(), meta=PackagedList.load(PACKAGE, COLUMNS).meta(SOURCE))
 
 
-async def list_param_values_async(param: str) -> Result[list[str]]:
+def _list_meta(request: dict[str, Any], answer: Answer[list[str]]) -> ResultMeta:
+    """The envelope of a list fetched live, at the time its answer was retrieved."""
+    return ResultMeta(
+        source=SOURCE,
+        endpoint="get_param_values",
+        request=request,
+        retrieved_at=answer.retrieved_at,
+    )
+
+
+async def list_param_values_async(
+    param: str, *, filters: Filters | None = None
+) -> Result[list[str]]:
     """List every value a Quick Stats filter parameter can take, to form valid queries.
 
-    Nine lists are answered from data packaged with this version, with no upstream call
-    (``meta.endpoint`` is ``"get_param_values"``, the operation they were fetched from,
-    and ``meta.retrieved_at`` the time they were fetched): ``source_desc``,
+    Without ``filters`` nine lists are answered from data packaged with this version, with
+    no upstream call (``meta.endpoint`` is ``"get_param_values"``, the operation they were
+    fetched from, and ``meta.retrieved_at`` the time they were fetched): ``source_desc``,
     ``sector_desc``, ``group_desc``, ``agg_level_desc``, ``freq_desc``, ``state_alpha``,
-    ``statisticcat_desc``, ``unit_desc``, ``domain_desc``. Every other parameter is
-    fetched live and kept for a day in this process, so a repeated lookup sends
-    nothing; ``meta.retrieved_at`` is the time the cached answer was fetched.
+    ``statisticcat_desc``, ``unit_desc``, ``domain_desc``. Every other parameter, and every
+    one with ``filters``, is fetched live and kept for a day in this process, so a repeated
+    lookup sends nothing; ``meta.retrieved_at`` is the time the cached answer was fetched.
 
     Args:
         param: A Quick Stats column name, e.g. ``"statisticcat_desc"`` or ``"unit_desc"``
@@ -527,20 +540,26 @@ async def list_param_values_async(param: str) -> Result[list[str]]:
             ``usda_nass_list_columns``) lists every column with its definition; a name it
             lacks raises ``InvalidRequestError`` before anything is sent, naming the closest
             columns.
+        filters: Quick Stats columns, optionally suffixed with an operator, mapped to
+            values, as ``count_data`` (the tool ``usda_nass_count_data``) takes them and
+            checked as it checks them before anything is sent, e.g.
+            ``{"commodity_desc": "CATTLE"}`` with ``param`` ``"class_desc"`` for the classes
+            of cattle, or ``{"state_alpha": "TX"}`` with ``"county_name"`` for the counties
+            of Texas. The answer lists the values that Quick Stats gives beside them, the
+            empty list where no record matches, and ``meta.request`` holds them beside
+            ``param``. ``None``, the default, or an empty mapping lists every value.
     """
     check_column(param)
+    if filters:
+        checked = validate_filters(filters)
+        answer = await api.get_param_values(param, checked)
+        return Result(data=answer.payload, meta=_list_meta({"param": param, **checked}, answer))
     if param in PACKAGED_PARAMS:
         packaged = PackagedList.load(PACKAGE, param)
         meta = packaged.meta(SOURCE, request={"param": param})
         return Result(data=[record[param] for record in packaged.records], meta=meta)
     answer = await api.get_param_values(param)
-    meta = ResultMeta(
-        source=SOURCE,
-        endpoint="get_param_values",
-        request={"param": param},
-        retrieved_at=answer.retrieved_at,
-    )
-    return Result(data=answer.payload, meta=meta)
+    return Result(data=answer.payload, meta=_list_meta({"param": param}, answer))
 
 
 count_data = sync(count_data_async)

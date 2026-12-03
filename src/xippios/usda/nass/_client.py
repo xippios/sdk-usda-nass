@@ -85,15 +85,19 @@ def _no_value(param: str, request: str) -> XippiosError:
 def classify(response: httpx.Response) -> XippiosError | None:
     """Quick Stats' error shapes, mapped once (sdk-core ADR-0031).
 
-    The three error answers as Quick Stats sends them, beyond the messages that
+    The four error answers as Quick Stats sends them, beyond the messages that
     ``docs/upstream/api.md`` lists, stand in ``docs/upstream/OBSERVED.md`` under
-    "Error answers": HTTP 413 ``{"error": ["exceeds limit=50000"]}`` is ``QueryTooLarge``,
-    HTTP 400 ``{"error": ["bad request - invalid query"]}`` from filters that match no record
-    a ``NotFoundError``, and HTTP 400 ``{"<param>": ["no value"]}`` from ``get_param_values``
-    an ``InvalidRequestError`` naming the parameter where the packaged column table lacks
-    it, else a ``NotFoundError`` naming the column (``_no_value``). Each error names the
-    request by core's ``request_description``, its method and path, never its host or its
-    query, which carries the key (conventions §5; sdk-core ADR-0030).
+    "Error answers", and three are mapped here: HTTP 413 ``{"error": ["exceeds
+    limit=50000"]}`` is ``QueryTooLarge``, HTTP 400 ``{"error": ["bad request - invalid
+    query"]}`` from filters that match no record a ``NotFoundError``, and HTTP 400
+    ``{"<param>": ["no value"]}`` from ``get_param_values`` an ``InvalidRequestError`` naming
+    the parameter where the packaged column table lacks it, else a ``NotFoundError`` naming
+    the column (``_no_value``). The fourth, HTTP 500 with the page of an outage, answered
+    ``year=20x2``, the one malformed value sent, and cannot be told from an outage, so it
+    stays core's ``UpstreamError`` after the client's retries, and the tasks refuse a
+    ``year`` that is no whole year before a request (``validate_filters``). Each error names
+    the request by core's ``request_description``, its method and path, never its host or
+    its query, which carries the key (conventions §5; sdk-core ADR-0030).
     """
     request = request_description(response)
     if response.status_code == 413:

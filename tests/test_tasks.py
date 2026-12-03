@@ -145,11 +145,13 @@ def test_every_documented_operator_passes_validation(
     replay_fixture: Callable[[str, str], respx.Route],
 ) -> None:
     # One recorded count answers each operator's query: the test asserts that the key
-    # is sent and the count read, as upstream counts alike (conventions §10, kind 3).
+    # is sent and the count read, as upstream counts alike (conventions §10, kind 3). A
+    # comparison on year takes a whole year (https://github.com/xippios/sdk-usda-nass/issues/45).
     replay_fixture("get_counts", "corn_va_since_2012")
     for key in ["year__LE", "year__LT", "year__GT", "year__GE", "commodity_desc__LIKE",
                 "commodity_desc__NOT_LIKE", "state_alpha__NE", "Value"]:  # fmt: skip
-        assert tasks.count_data({key: "x"}).data == 22345
+        value = 2012 if key.startswith("year__") else "x"
+        assert tasks.count_data({key: value}).data == 22345
 
 
 def documented_operators() -> dict[str, str]:
@@ -823,6 +825,7 @@ async def test_list_param_values_over_mcp_continues_by_offset_without_a_request(
     tools = {tool.name: tool for tool in await server.list_tools()}
     assert set(tools["usda_nass_list_param_values"].input_schema["properties"]) == {
         "param",
+        "filters",
         "offset",
     }
     assert "offset" not in tools["usda_nass_get_data"].input_schema["properties"]
@@ -869,6 +872,7 @@ async def test_a_cut_list_answer_names_its_offset_and_the_calls_after_it_return_
         pages.append(await mcp_call(hosted, "usda_nass_list_param_values", arguments))
     assert [len(page["data"]) for page in pages] == [200, 200, 67]
     assert [value for page in pages for value in page["data"]] == whole
+    assert "narrow the list with filters" in pages[0]["note"]
     assert "offset=200" in pages[0]["note"]
     assert "offset=400" in pages[1]["note"]
     assert "offset=" not in pages[2].get("note", "")
@@ -920,7 +924,7 @@ async def test_an_unknown_param_is_refused_over_mcp_and_http_before_any_call(
     assert text == f"error: InvalidRequestError: {UNKNOWN_COLUMN}"
     app = FastAPI()
     app.include_router(router)
-    refused = TestClient(app).get("/usda-nass/list_param_values", params={"param": "comodity_desc"})
+    refused = TestClient(app).post("/usda-nass/list_param_values", json={"param": "comodity_desc"})
     assert refused.status_code == 422
     assert refused.json()["title"] == "InvalidRequestError"
     assert refused.json()["detail"] == UNKNOWN_COLUMN
@@ -1248,7 +1252,7 @@ def test_http_route_end_to_end(replay_fixture: Callable[[str, str], respx.Route]
     # A decimal without fractional digits is a JSON integer (https://github.com/xippios/sdk-core/issues/478).
     assert '"value_number":510000' in response.text
     assert '"value_number":510000.0' not in response.text
-    listed = client.get("/usda-nass/list_param_values", params={"param": "sector_desc"})
+    listed = client.post("/usda-nass/list_param_values", json={"param": "sector_desc"})
     assert listed.status_code == 200, listed.text
     assert "CROPS" in listed.json()["data"]
     rejected = client.post("/usda-nass/count_data", json={"filters": {"comodity_desc": "CORN"}})
@@ -1593,20 +1597,18 @@ def test_split_of_year_ge_alone_keeps_the_first_count(
     assert result.meta.request == {**IA_SINCE_FILTERS, "split_by_year": True}
 
 
-def test_get_data_without_split_refuses_the_two_year_query(
-    replay_fixture: ReplayFixture,
+def test_get_data_without_split_refuses_the_two_year_query_before_any_call(
+    respx_mock: respx.MockRouter,
 ) -> None:
-    counted = replay_fixture("get_counts", "corn_county_2020_2021")
-    fetched = replay_fixture("api_get", "exceeds_limit")
-    with pytest.raises(QueryTooLarge) as info:
+    """Quick Stats counted 2020 and 2021 as ``year__GE=2020`` alone, 85,535, and answered
+    ``QueryTooLarge`` for another range than the one asked for. The query is refused before
+    its count now, naming the split (https://github.com/xippios/sdk-usda-nass/issues/45). No
+    route is mounted, so a request would fail loudly."""
+    with pytest.raises(InvalidRequestError) as info:
         tasks.get_data(CORN_COUNTY_FILTERS)
-    assert (info.value.count, info.value.year) == (85535, None)
-    assert str(info.value) == (
-        "query would return 85,535 records; upstream serves at most 50,000 per call. "
-        f"{COUNT_SENT} {THROUGH_THE_LIMIT}"
-    )  # refused after the count, so it says what was sent (conventions §5)
-    assert counted.call_count == 1
-    assert not fetched.called
+    assert not isinstance(info.value, QueryTooLarge)
+    assert str(info.value) == two_filters("year__GE", "year__LE", "year")
+    assert not respx_mock.calls
 
 
 @pytest.mark.anyio
@@ -1629,8 +1631,13 @@ async def test_query_too_large_names_the_way_through_the_limit(
         "state_alpha"
     ) in alone
     assert "split_by_year=True" not in alone
+    # get_counts/corn_county_2020_2021, recorded for year__GE=2020 with year__LE=2021, which
+    # Quick Stats counts as year__GE=2020 alone, answers year__GE=2020 alone, the count it
+    # gives alike for both (conventions §10, kind 3).
     replay_fixture("get_counts", "corn_county_2020_2021")
-    text = await mcp_call_text(server, "usda_nass_get_data", {"filters": CORN_COUNTY_FILTERS})
+    since_2020 = {name: CORN_COUNTY_FILTERS[name] for name in CORN_COUNTY_FILTERS}
+    del since_2020["year__LE"]
+    text = await mcp_call_text(server, "usda_nass_get_data", {"filters": since_2020})
     assert text.startswith("error: QueryTooLarge: query would return 85,535 records")
     assert text.endswith(THROUGH_THE_LIMIT)
 
@@ -1752,7 +1759,7 @@ def test_split_refuses_an_unbounded_year_range_before_any_call(
     ("years", "text"),
     [
         ({"year__GE": 2024, "year__LE": 2023}, "the years run from 2024 to 2023"),
-        ({"year": "2O22"}, "year='2O22' is not a year"),
+        ({"year": "2O22"}, "year='2O22' is not a whole year"),
     ],
 )
 def test_split_refuses_a_range_without_a_year_before_any_call(
@@ -2497,15 +2504,9 @@ async def test_upstream_answers_a_malformed_year_with_http_500(
 
 
 async def listed(param: str, filters: dict[str, str | int]) -> list[str]:
-    """``get_param_values`` with ``filters`` beside its ``param``, which the wrapper, as
-    upstream documents the operation, does not take."""
-    answer = await client.get_answer(
-        "/get_param_values/",
-        params={"param": param, **filters},
-        parse=dict[str, list[str]],
-        endpoint="get_param_values",
-    )
-    return answer.payload[param]
+    """``get_param_values`` with ``filters`` beside its ``param``, through the wrapper, which
+    sends them after ``param``, as the recordings hold them."""
+    return (await api.get_param_values(param, filters)).payload
 
 
 @pytest.mark.anyio
@@ -2557,3 +2558,435 @@ async def test_upstream_pads_a_code_in_value_with_spaces(replay_fixture: ReplayF
     assert all(record.cv_percent_number is None for record in unread)
     read = [record for record in records if record.value_number is not None]
     assert all(record.cv_percent_number is not None for record in read)
+
+
+# --- One filter a column and a whole year (https://github.com/xippios/sdk-usda-nass/issues/45) ---
+
+ONE_OF_TWO = (
+    "Quick Stats keeps one of two bounds on year and one of two on week_ending, so the "
+    "package sends no two filters on one column."
+)
+"""Why two filters on one column are refused: what the recordings show of ``year`` and of
+``week_ending`` (``docs/upstream/OBSERVED.md``, "One bound on year a query" and "Two bounds
+on week_ending"), and no more, since no other pair was sent."""
+A_RANGE_OF_YEARS = (
+    "For a range of years, call get_data with split_by_year=True (over MCP, the tool "
+    "usda_nass_get_data), or make one call for each year with year alone."
+)
+"""What the refusal of two filters on ``year`` names in their place."""
+OPERATORS_LISTED = "use one of __LE, __LT, __GT, __GE, __LIKE, __NOT_LIKE, __NE"
+
+
+def two_filters(first: str, second: str, column: str) -> str:
+    """The refusal of ``first`` and ``second``, two filters on ``column``, before a request."""
+    advice = A_RANGE_OF_YEARS if column == "year" else f"Give one filter on {column!r}."
+    return (
+        f"{first!r} and {second!r} are two filters on the column {column!r}. Nothing was "
+        f"sent. {ONE_OF_TWO} {advice}"
+    )
+
+
+def not_a_year(key: str, value: object) -> str:
+    """The refusal of a ``year`` filter whose value is no whole year, before a request."""
+    return (
+        f"{key}={value!r} is not a whole year. Nothing was sent. Give the year in digits, "
+        f"e.g. {key}=2012."
+    )
+
+
+TWO_ON_A_COLUMN: list[tuple[dict[str, str | int], tuple[str, str, str]]] = [
+    ({"year__GE": 2023, "year__LE": 2024}, ("year__GE", "year__LE", "year")),
+    ({"year__LE": 2024, "year__GE": 2023}, ("year__LE", "year__GE", "year")),
+    ({"year__GE": 2023, "year__LT": 2025}, ("year__GE", "year__LT", "year")),
+    ({"year": 2023, "year__NE": 2020}, ("year", "year__NE", "year")),
+    (
+        {"week_ending__GE": "2024-04-20", "week_ending__LE": "2024-05-10"},
+        ("week_ending__GE", "week_ending__LE", "week_ending"),
+    ),
+    (
+        {"short_desc__LIKE": "CORN%", "short_desc__NOT_LIKE": "%GRAIN%"},
+        ("short_desc__LIKE", "short_desc__NOT_LIKE", "short_desc"),
+    ),
+]
+"""Two filters on one column, each pair the inputs of the test, not answers from Quick Stats:
+the two bounds on ``year`` and on ``week_ending`` that the recordings show one of kept, in
+either order, and pairs that no recording shows, a bare key beside a comparison and the two
+patterns of ``short_desc``."""
+
+
+@pytest.mark.parametrize(("pair", "named"), TWO_ON_A_COLUMN)
+@pytest.mark.parametrize("task", [tasks.count_data, tasks.get_data], ids=["count", "data"])
+def test_two_filters_on_one_column_are_refused_before_any_call(
+    respx_mock: respx.MockRouter,
+    task: Callable[[dict[str, str | int]], object],
+    pair: dict[str, str | int],
+    named: tuple[str, str, str],
+) -> None:
+    """Quick Stats keeps one of two bounds on ``year`` and on ``week_ending``, so the count
+    and the data, without ``split_by_year``, answered for another range than the one asked
+    for. Two keys on one column are refused before a request, whatever their operators, and
+    the refusal says what was recorded and no more; on ``year`` it names the split and one
+    call for each year (https://github.com/xippios/sdk-usda-nass/issues/45). No route is
+    mounted, so a request would fail loudly."""
+    with pytest.raises(InvalidRequestError) as info:
+        task({"commodity_desc": "CORN", "state_alpha": "IA", **pair})
+    assert not isinstance(info.value, QueryTooLarge | UnknownCode)
+    assert str(info.value) == two_filters(*named)
+    assert status_for(info.value) == 422
+    assert not respx_mock.calls
+
+
+def test_split_by_year_reads_its_year_filters_and_refuses_two_on_another_column(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """``split_by_year`` takes ``year__GE`` with ``year__LE`` and reads them itself, so they
+    are not refused as two filters, while two bounds on ``week_ending`` beside them still
+    are, since each year's query would carry them both. No route is mounted."""
+    weeks = {name: WEEKS_FILTERS[name] for name in WEEKS_FILTERS if name != "year"}
+    filters: dict[str, str | int] = {
+        **weeks,
+        "year__GE": 2023,
+        "year__LE": 2024,
+        "week_ending__GE": "2024-04-20",
+        "week_ending__LE": "2024-05-10",
+    }
+    with pytest.raises(InvalidRequestError) as info:
+        tasks.get_data(filters, split_by_year=True)
+    assert str(info.value) == two_filters("week_ending__GE", "week_ending__LE", "week_ending")
+    assert not respx_mock.calls
+
+
+def test_the_keys_are_checked_before_the_columns_and_the_columns_before_the_values(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """One refusal names the first problem it finds (conventions §5): an unknown column
+    before two filters on one column, and two filters on one column before an unknown value
+    of a packaged list or a year that is no whole year."""
+    bounds: dict[str, str | int] = {
+        "week_ending__GE": "2024-04-20",
+        "week_ending__LE": "2024-05-10",
+    }
+    with pytest.raises(InvalidRequestError) as unknown:
+        tasks.count_data({**bounds, "comodity_desc": "CORN"})
+    assert str(unknown.value) == UNKNOWN_COLUMN
+    for value in ({"state_alpha": "XX"}, {"year": "20x2"}):
+        with pytest.raises(InvalidRequestError) as two:
+            tasks.count_data({**value, **bounds})
+        assert not isinstance(two.value, UnknownCode)
+        assert str(two.value) == two_filters("week_ending__GE", "week_ending__LE", "week_ending")
+    assert not respx_mock.calls
+
+
+NOT_WHOLE_YEARS: list[tuple[str, str | int]] = [
+    ("year", "20x2"),
+    ("year__GE", "2O22"),
+    ("year__LE", "2012.0"),
+    ("year__NE", " 2012"),
+    ("year__GT", -2012),
+    ("year__LT", ""),
+]
+"""A ``year`` that is no whole year, bare or with each of the five comparisons; each value is
+an input of the test, not an answer from Quick Stats. Quick Stats answered ``year=20x2`` with
+HTTP 500 and the page of an outage (``docs/upstream/OBSERVED.md``, "A malformed year: HTTP
+500"), which a caller cannot tell from an outage."""
+
+
+@pytest.mark.parametrize(("key", "value"), NOT_WHOLE_YEARS)
+@pytest.mark.parametrize("task", [tasks.count_data, tasks.get_data], ids=["count", "data"])
+def test_a_year_that_is_no_whole_year_is_refused_before_any_call(
+    respx_mock: respx.MockRouter,
+    task: Callable[[dict[str, str | int]], object],
+    key: str,
+    value: str | int,
+) -> None:
+    """``year=20x2`` was sent four times and raised ``UpstreamError`` with a page of HTML; a
+    ``year``, bare or with a comparison, that is no whole year is refused before a request
+    now (https://github.com/xippios/sdk-usda-nass/issues/45). No route is mounted."""
+    with pytest.raises(InvalidRequestError) as info:
+        task(
+            {**SMALL_FILTERS, key: value}
+            if key == "year"
+            else {"commodity_desc": "CORN", key: value}
+        )
+    assert str(info.value) == not_a_year(key, value)
+    assert status_for(info.value) == 422
+    assert not respx_mock.calls
+
+
+@pytest.mark.parametrize("key", ["year", "year__GE"])
+def test_split_by_year_refuses_a_bound_that_is_no_whole_year_before_any_call(
+    respx_mock: respx.MockRouter, key: str
+) -> None:
+    """The split reads its bounds as years, so it meets the same refusal first."""
+    with pytest.raises(InvalidRequestError) as info:
+        tasks.get_data({"commodity_desc": "CORN", key: "20x2"}, split_by_year=True)
+    assert str(info.value) == not_a_year(key, "20x2")
+    assert not respx_mock.calls
+
+
+def test_a_year_in_digits_and_a_pattern_on_year_are_sent_as_given(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """A whole year as text and a pattern of ``__LIKE`` pass the check and are sent as the
+    caller gave them; a pattern is no comparison, so it is not read as a year."""
+    # get_counts/corn_va_since_2012 answers each query: the test asserts what is sent and
+    # that the count is read, not what Quick Stats counts for it (conventions §10, kind 3).
+    route = replay_fixture("get_counts", "corn_va_since_2012")
+    for key, value in (("year", "2012"), ("year__LIKE", "201%"), ("year__NOT_LIKE", "19%")):
+        assert tasks.count_data({"commodity_desc": "CORN", key: value}).data == 22345
+        assert sent_query(route)[key] == value
+
+
+@pytest.mark.parametrize("key", ["year__", "state_alpha__"])
+def test_a_key_with_no_operator_after_its_underscores_is_refused_before_any_call(
+    respx_mock: respx.MockRouter, key: str
+) -> None:
+    """``year__`` and ``state_alpha__`` were sent as given, and ``state_alpha__=XX`` passed
+    the check of its packaged list: a key with ``__`` and no operator after it is refused
+    like an unknown operator (https://github.com/xippios/sdk-usda-nass/issues/117)."""
+    with pytest.raises(InvalidRequestError) as info:
+        tasks.count_data({"commodity_desc": "CORN", key: "XX" if key == "state_alpha__" else 2012})
+    assert not isinstance(info.value, UnknownCode)
+    assert (
+        str(info.value) == f"{key!r}: no operator after '__'; {OPERATORS_LISTED}. Nothing was sent."
+    )
+    assert not respx_mock.calls
+
+
+REFUSED_EVERYWHERE: list[tuple[str, dict[str, object], str]] = [
+    (
+        "count_data",
+        {"filters": {"commodity_desc": "CORN", "year__GE": 2023, "year__LE": 2024}},
+        two_filters("year__GE", "year__LE", "year"),
+    ),
+    (
+        "get_data",
+        {"filters": {"commodity_desc": "CORN", "year__LE": 2024, "year__GE": 2023}},
+        two_filters("year__LE", "year__GE", "year"),
+    ),
+    (
+        "get_data",
+        {
+            "filters": {
+                "commodity_desc": "CORN",
+                "year": 2024,
+                "week_ending__GE": "2024-04-20",
+                "week_ending__LE": "2024-05-10",
+            },
+            "split_by_year": True,
+        },
+        two_filters("week_ending__GE", "week_ending__LE", "week_ending"),
+    ),
+    ("count_data", {"filters": {**SMALL_FILTERS, "year": "20x2"}}, not_a_year("year", "20x2")),
+    ("get_data", {"filters": {**SMALL_FILTERS, "year": "20x2"}}, not_a_year("year", "20x2")),
+    (
+        "count_data",
+        {"filters": {"commodity_desc": "CORN", "year__": 2012}},
+        f"'year__': no operator after '__'; {OPERATORS_LISTED}. Nothing was sent.",
+    ),
+    (
+        "list_param_values",
+        {"param": "class_desc", "filters": {"year__GE": 2023, "year__LE": 2024}},
+        two_filters("year__GE", "year__LE", "year"),
+    ),
+    (
+        "list_param_values",
+        {"param": "class_desc", "filters": {"commodity_desc": "CATTLE", "year": "20x2"}},
+        not_a_year("year", "20x2"),
+    ),
+]
+"""Each refusal of two filters on one column, of a year that is no whole year and of a key with
+no operator after its ``__``, as each adapter takes its arguments, with its message; the
+filters are inputs of the test, not answers from Quick Stats."""
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("task", "arguments", "refusal"),
+    REFUSED_EVERYWHERE,
+    ids=[
+        "count-two-years",
+        "data-two-years",
+        "split-two-weeks",
+        "count-not-a-year",
+        "data-not-a-year",
+        "count-no-operator",
+        "list-two-years",
+        "list-not-a-year",
+    ],
+)
+async def test_each_refusal_reaches_python_mcp_and_http_with_nothing_sent(
+    respx_mock: respx.MockRouter, task: str, arguments: dict[str, object], refusal: str
+) -> None:
+    """A Python caller gets ``InvalidRequestError``, an agent its text and an HTTP caller
+    status 422 with it, and none of them sends a request: no route is mounted. The route of
+    ``list_param_values`` is a ``POST`` now, since it takes ``filters``."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from xippios.usda.nass.http import router
+
+    with pytest.raises(InvalidRequestError) as info:
+        getattr(tasks, task)(**arguments)
+    assert str(info.value) == refusal
+    text = await mcp_call_text(server, f"usda_nass_{task}", arguments)
+    assert text == f"error: InvalidRequestError: {refusal}"
+    app = FastAPI()
+    app.include_router(router)
+    refused = TestClient(app).post(f"/usda-nass/{task}", json=arguments)
+    assert refused.status_code == 422
+    assert refused.json()["title"] == "InvalidRequestError"
+    assert refused.json()["detail"] == refusal
+    assert not respx_mock.calls
+
+
+# --- list_param_values with filters (https://github.com/xippios/sdk-usda-nass/issues/48) ---
+
+CATTLE: dict[str, str | int] = {"commodity_desc": "CATTLE"}
+"""The filters of ``get_param_values/class_desc_cattle``."""
+NOTHING: dict[str, str | int] = {"commodity_desc": "CORN", "year": 1800, "state_alpha": "VA"}
+"""The filters of ``get_param_values/class_desc_no_match``, which match no record."""
+
+
+@pytest.mark.anyio
+async def test_list_param_values_narrows_by_filters_from_python_mcp_and_http(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """The classes of cattle, from the recording: 48 values, ``INCL CALVES`` among them,
+    asked for with ``filters`` beside ``param`` and recorded as sent. The client keeps the
+    answer a day, so the tool and the route read it with no further request
+    (https://github.com/xippios/sdk-usda-nass/issues/48)."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from xippios.usda.nass.http import router
+
+    route = replay_fixture("get_param_values", "class_desc_cattle")
+    before = datetime.now(UTC)
+    result = tasks.list_param_values("class_desc", filters=CATTLE)
+    after = datetime.now(UTC)
+    assert len(result.data) == 48
+    assert {"INCL CALVES", "COWS, BEEF"} <= set(result.data)
+    assert sent_query(route) == {"param": "class_desc", **CATTLE, "key": REDACTED}
+    assert result.meta.endpoint == "get_param_values"
+    assert result.meta.request == {"param": "class_desc", **CATTLE}
+    assert_time_between(result.meta.retrieved_at, before, after)
+    arguments = {"param": "class_desc", "filters": CATTLE}
+    over_mcp = await mcp_call(server, "usda_nass_list_param_values", arguments)
+    app = FastAPI()
+    app.include_router(router)
+    over_http = TestClient(app).post("/usda-nass/list_param_values", json=arguments)
+    assert over_http.status_code == 200, over_http.text
+    for payload in (over_mcp, over_http.json()):
+        assert payload["data"] == result.data
+        assert payload["meta"]["request"] == {"param": "class_desc", **CATTLE}
+    assert route.call_count == 1
+
+
+def test_list_param_values_of_a_column_beside_a_state(replay_fixture: ReplayFixture) -> None:
+    """The counties of Texas, from the recording: 256 names, and none of Kentucky's."""
+    replay_fixture("get_param_values", "county_name_tx")
+    texas = tasks.list_param_values("county_name", filters={"state_alpha": "TX"}).data
+    assert len(texas) == 256
+    assert {"HARRIS", "OTHER COUNTIES"} <= set(texas)
+    assert "BALLARD" not in texas
+
+
+def test_list_param_values_of_filters_that_match_nothing_is_the_empty_list(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """Quick Stats answers HTTP 200 and the empty list for filters that match no record, and
+    the task answers it as it came, with no note: no value is listed for them."""
+    route = replay_fixture("get_param_values", "class_desc_no_match")
+    result = tasks.list_param_values("class_desc", filters=NOTHING)
+    assert result.data == []
+    assert result.meta.notes == []
+    sent = {name: str(value) for name, value in NOTHING.items()}
+    assert sent_query(route) == {"param": "class_desc", **sent, "key": REDACTED}
+
+
+def test_list_param_values_asks_quick_stats_for_a_packaged_list_beside_filters(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """A packaged list holds every value, so with ``filters`` its parameter is asked of Quick
+    Stats as every other is, and the answer carries the time it arrived, not the list's."""
+    assert "sector_desc" in PACKAGED_PARAMS
+    # get_param_values/sector_desc, recorded for param alone, answers the query with
+    # commodity_desc beside it: the test asserts what is sent and that the answer is
+    # upstream's, not what Quick Stats lists for it (conventions §10, kind 3).
+    route = replay_fixture("get_param_values", "sector_desc")
+    before = datetime.now(UTC)
+    result = tasks.list_param_values("sector_desc", filters={"commodity_desc": "CORN"})
+    after = datetime.now(UTC)
+    assert route.call_count == 1
+    assert sent_query(route) == {"param": "sector_desc", "commodity_desc": "CORN", "key": REDACTED}
+    assert_time_between(result.meta.retrieved_at, before, after)
+    assert result.meta.retrieved_at != fetched_as_written("sector_desc")
+
+
+def test_list_param_values_with_no_filters_answers_as_before(respx_mock: respx.MockRouter) -> None:
+    """``filters`` left out, ``None`` or empty: a packaged list from the package, no request."""
+    packaged = tasks.list_param_values("sector_desc")
+    assert tasks.list_param_values("sector_desc", filters=None) == packaged
+    assert tasks.list_param_values("sector_desc", filters={}) == packaged
+    assert packaged.meta.request == {"param": "sector_desc"}
+    assert not respx_mock.calls
+
+
+def test_a_filtered_list_is_kept_a_day(replay_fixture: ReplayFixture) -> None:
+    """A filtered list is a ``get_param_values`` answer, kept a day as every list is, so the
+    same lookup again sends nothing and carries the time the first was stored."""
+    route = replay_fixture("get_param_values", "class_desc_cattle")
+    first = tasks.list_param_values("class_desc", filters=CATTLE)
+    second = tasks.list_param_values("class_desc", filters=CATTLE)
+    assert route.call_count == 1
+    assert second == first
+    assert config.cache is not None
+    url = httpx.URL(f"{BASE_URL}/get_param_values/", params={"param": "class_desc", **CATTLE})
+    entry = config.cache.get(cache_key("GET", url))
+    assert entry is not None
+    assert datetime.fromtimestamp(entry.stored_at, UTC) == first.meta.retrieved_at
+    assert LIFETIMES["/api/get_param_values/"] == 24 * 60 * 60
+
+
+@pytest.mark.parametrize(
+    ("filters", "refused"),
+    [
+        ({"comodity_desc": "CATTLE"}, InvalidRequestError),
+        ({"state_alpha": "XX"}, UnknownCode),
+        ({"state_alpha": 51}, InvalidRequestError),
+    ],
+    ids=["unknown-column", "unknown-value", "integer"],
+)
+def test_the_filters_of_a_list_are_checked_as_count_data_checks_them(
+    respx_mock: respx.MockRouter, filters: dict[str, str | int], refused: type[Exception]
+) -> None:
+    """The filters of a list meet the refusals of the count's, word for word, before a
+    request; no route is mounted. Each value is an input of the test, not an answer from
+    Quick Stats."""
+    with pytest.raises(refused) as as_a_list:
+        tasks.list_param_values("class_desc", filters=filters)
+    with pytest.raises(refused) as as_a_count:
+        tasks.count_data(filters)
+    assert str(as_a_list.value) == str(as_a_count.value)
+    assert not respx_mock.calls
+
+
+@pytest.mark.anyio
+async def test_the_list_tool_takes_filters_and_its_route_is_a_post() -> None:
+    """The tool's schema takes ``filters`` beside ``param`` and ``offset``, its cap's note
+    names them, as a tool with filters does (conventions §8), and the route of the task is a
+    ``POST`` with a JSON body, since ``filters`` is a mapping (conventions §9)."""
+    from xippios.usda.nass.http import router
+
+    tools = {tool.name: tool for tool in await server.list_tools()}
+    schema = tools["usda_nass_list_param_values"].input_schema
+    assert "filters" in schema["properties"]
+    assert "filters" not in schema.get("required", [])
+    note = tasks.MCP_CAPS["list_param_values"].note
+    assert note is not None
+    assert note.startswith("narrow the list with filters, as usda_nass_count_data takes them")
+    methods = {
+        getattr(route, "path", None): getattr(route, "methods", None) for route in router.routes
+    }
+    assert methods["/usda-nass/list_param_values"] == {"POST"}
