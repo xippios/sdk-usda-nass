@@ -1,14 +1,18 @@
 """Refresh the upstream documentation snapshot in ``docs/upstream/`` (``/refresh-upstream``).
 
-USDA NASS documents Quick Stats on two server-rendered HTML pages, and this script keeps
-both as Markdown: the API page, https://quickstats.nass.usda.gov/api, as ``api.md``, its
-four tabs (Introduction, Terms of Service, Usage, Request API Key) and the pop-ups of its
-Usage tab (an example request, the column definitions, the operators) all in the page as
-served, and the column definitions, https://quickstats.nass.usda.gov/param_define, as
-``param_define.md``. ``reduce`` converts each page's ``div#indexbody`` with markdownify,
-the page's chrome cut (``CHROME``) and the column-definitions table, whose dimension rows
-span all three columns, kept as HTML (conventions §3). Quick Stats publishes no OpenAPI
-document, and no page is JSON, so nothing is read with the frame's ``read_json``.
+USDA NASS documents Quick Stats on two server-rendered HTML pages and a PDF, and this script
+keeps all three as Markdown: the API page, https://quickstats.nass.usda.gov/api, as
+``api.md``, its four tabs (Introduction, Terms of Service, Usage, Request API Key) and the
+pop-ups of its Usage tab (an example request, the column definitions, the operators) all in
+the page as served; the column definitions, https://quickstats.nass.usda.gov/param_define,
+as ``param_define.md``; and the Quick Stats Glossary,
+https://quickstats.nass.usda.gov/src/glossary.pdf, whose Abbreviations define the codes
+that a record prints in place of a figure, as ``glossary.md``. ``reduce`` converts each HTML
+page's ``div#indexbody`` with markdownify, the page's chrome cut (``CHROME``) and the
+column-definitions table, whose dimension rows span all three columns, kept as HTML
+(conventions §3), and reads the glossary's text with pypdf (``read_glossary``). Quick Stats
+publishes no OpenAPI document, and no page is JSON, so nothing is read with the frame's
+``read_json``.
 
 The script declares its snapshot, ``SNAPSHOT``, to core's frame, ``xippios.core.refresh``,
 which fetches every page before it writes anything, checks the attribution, writes the
@@ -18,9 +22,10 @@ ADR-0062). Every request goes through the package's own client,
 API's pace, and no page is a keyed sample, so the frame sends no key. The script's own code
 is ``reduce`` and its declaration: the pages, the attribution, the words the attribution
 check reads past (``VOCABULARY``) and how the pages are captured. ``reduce`` converts with
-``markdownify``, the source's own dependency, pinned in the dev group of
+``markdownify`` and ``pypdf``, the source's own dependencies, pinned in the dev group of
 ``pyproject.toml``, since the script runs in the project's environment. No key is needed or
-read. A run sends 2 requests, one a page, and the frame asks a page once more at most.
+read. A run sends 3 requests, one a page, and the frame asks a page once more at most, after
+a network error or a 5xx, so 6 at most; ``--check`` sends as many and writes nothing.
 Run from the repository root::
 
     uv run python scripts/refresh_upstream.py            # fetch, then write the snapshot
@@ -29,10 +34,13 @@ Run from the repository root::
 
 import html
 from importlib.metadata import version
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
 from markdownify import ATX, MarkdownConverter
+from pypdf import PdfReader
+from pypdf.errors import PyPdfError
 from xippios.core.refresh import Page, Response, Snapshot, Statement, changed, decode, run
 
 from xippios.usda.nass._client import client
@@ -41,10 +49,14 @@ ROOT = Path(__file__).resolve().parents[1]
 DOCS_URL = "https://quickstats.nass.usda.gov/api"
 """Where the documentation lives: ``upstream_docs_url`` in ``.copier-answers.yml``."""
 
+GLOSSARY_URL = "https://quickstats.nass.usda.gov/src/glossary.pdf"
+"""NASS's Quick Stats Glossary, a PDF, whose Abbreviations define the codes of ``Value``."""
+
 _NOTE = "converted to Markdown; the column-definitions table has merged cells and is kept as HTML"
 PAGES: tuple[Page, ...] = (
     Page(DOCS_URL, "api.md", note=_NOTE),
     Page("https://quickstats.nass.usda.gov/param_define", "param_define.md", note=_NOTE),
+    Page(GLOSSARY_URL, "glossary.md", note="the PDF's text read by pypdf, a fenced block a page"),
 )
 """Every page the snapshot records, in the order of ``FETCHED.md``'s rows."""
 
@@ -61,7 +73,8 @@ ATTRIBUTION: tuple[Statement, ...] = (
 
 The api page prints the NASS API Terms of Service on its Terms of Service tab, and a copy
 in its key request form, with the notice their Attribution section asks every service that
-uses the API to display; param_define states none.
+uses the API to display; param_define states none, and neither does the glossary, read by
+hand, since the frame's check reads no PDF.
 """
 
 VOCABULARY: tuple[str, ...] = (
@@ -197,13 +210,46 @@ def _tidy(markdown: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def reduce(page: Page, response: Response) -> bytes:
-    """``page``'s HTML as Markdown: its ``CONTENT_ID`` through markdownify (``_Converter``).
+GLOSSARY_SECTION = "Abbreviations"
+"""The heading of the glossary's section that defines the codes: a glossary without it
+defines no code, and the run stops before anything is written."""
 
-    The run stops with ``changed``, before anything is written, when the page has no
-    ``CONTENT_ID``, when the key form's copy of the terms is not the Terms of Service tab's,
-    or when the file would keep another number of HTML tables than ``HTML_TABLES`` says.
+
+def read_glossary(page: Page, response: Response) -> bytes:
+    """The glossary's PDF as Markdown: each page's text, as pypdf reads it, in a fenced block.
+
+    Each page stands under ``## Page <n>`` in a fenced block of its text as pypdf's default
+    extraction gives it, so that an abbreviation and the words beside it keep their line and
+    no Markdown joins the lines; white space at the end of a line and around a page goes, and
+    a run of blank lines becomes one (``_tidy``). The run stops with ``changed``, before
+    anything is written, when pypdf reads no PDF in the body, when a page's text holds a
+    fence of its own, or when no line reads ``GLOSSARY_SECTION``, the section of the codes.
     """
+    try:
+        texts = [one.extract_text() for one in PdfReader(BytesIO(response.body)).pages]
+    except PyPdfError as error:
+        raise changed(page.url, f"pypdf reads no PDF in its body ({error})") from None
+    if any("```" in text for text in texts):
+        raise changed(page.url, "a page's text holds a fence of Markdown, ```")
+    if not any(line.strip() == GLOSSARY_SECTION for text in texts for line in text.splitlines()):
+        raise changed(page.url, f"it has no section {GLOSSARY_SECTION}, which defines the codes")
+    pages = [
+        f"## Page {number}\n\n```text\n{_tidy(text)}```\n" for number, text in enumerate(texts, 1)
+    ]
+    return "\n".join(pages).encode("utf-8")
+
+
+def reduce(page: Page, response: Response) -> bytes:
+    """``page`` as Markdown, an HTML page through markdownify, the glossary through pypdf.
+
+    An HTML page's ``CONTENT_ID`` is converted by ``_Converter``, and the glossary's PDF is
+    read by ``read_glossary``. The run stops with ``changed``, before anything is written,
+    when an HTML page has no ``CONTENT_ID``, when the key form's copy of the terms is not the
+    Terms of Service tab's, or when the file would keep another number of HTML tables than
+    ``HTML_TABLES`` says, and where ``read_glossary`` stops it.
+    """
+    if page.url == GLOSSARY_URL:
+        return read_glossary(page, response)
     converter = _Converter(page.url)
     markdown = converter.convert(decode(response))
     expected = HTML_TABLES.get(page.file or "", 0)
@@ -231,7 +277,13 @@ CAPTURE = (
     "both pages keep commented out is not recorded as stated. It reads past the api page's "
     "three references to the recorded terms, its tab menu's label, the Introduction's "
     "agreement and the key form's question, and past two sentences of the terms that say "
-    "terms and conditions, none of which states anything new."
+    "terms and conditions, none of which states anything new.\n\n"
+    "The Quick Stats Glossary is a PDF, whose text is read with pypdf "
+    f"{version('pypdf')} as its default extraction gives it, page by page. Each page stands "
+    "under its number in a fenced block, so that an abbreviation and the words beside it keep "
+    "their line, its lines as read but for white space at their ends and around the page, a "
+    "run of blank lines kept as one. The attribution check reads no PDF, and the glossary, "
+    "read by hand, states no copyright, licence or terms of use."
 )
 """``FETCHED.md``'s "How this is captured": what is converted, cut or left out, and why."""
 

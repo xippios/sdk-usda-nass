@@ -1,9 +1,10 @@
 # What Quick Stats does but never documents
 
-Notes, written by hand, on what USDA NASS Quick Stats' API does that neither page of this
+Notes, written by hand, on what USDA NASS Quick Stats' API does that no page of this
 snapshot states (sdk-core's conventions §3, sdk-core ADR-0028). `api.md` documents the three
 resources, `api_GET`, `get_param_values` and `get_counts`, their parameters, the operators
-and four error messages, and `param_define.md` the columns. The status of each error answer,
+and four error messages, `param_define.md` the columns, and `glossary.md` the codes printed
+in place of a figure, but not in which field. The status of each error answer,
 the shapes of the answers, what a filter that Quick Stats does not know does and the sizes
 below come from the wire, and `models.py`, `_client.classify`, `params.validate_filters` and
 `tests/fixtures/` follow it. `scripts/refresh_upstream.py` neither writes nor checks this
