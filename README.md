@@ -23,9 +23,10 @@ operators. A documented choice that a caller cannot make stands here with its pu
   with the filters that narrow it and the split by year that serves a range
   (https://github.com/xippios/sdk-usda-nass/issues/66).
 
-What the package adds is the count before a query, the check of each filter against the
-packaged column table and lists before a request, and a split by year where one call cannot
-serve a range. It fixes no filter, ranks nothing and derives no figure for the caller: the
+What the package adds is the list of the columns that a filter can name, from the page of
+column definitions, the count before a query, the check of each filter against the packaged
+column table and lists before a request, and a split by year where one call cannot serve a
+range. It fixes no filter, ranks nothing and derives no figure for the caller: the
 thirteen tasks of 0.3.0 that fixed filters over `api_GET` left in 0.4.0, and the query of
 each stays one `get_data` call with the same filters.
 
@@ -56,14 +57,18 @@ records = tasks.get_data(filters).data
 records[0].short_desc  # 'CORN - ACRES PLANTED'
 records[0].value, records[0].value_number  # '510,000', Decimal('510000'); JSON: 510000
 tasks.list_param_values("sector_desc").data  # ['ANIMALS & PRODUCTS', 'CROPS', ...]
+tasks.list_columns().data[3].column  # 'commodity_desc', beside its definition; 39 in all
 ```
 
 `get_data` counts the records first: zero matches return an empty result, more than
 50,000 raise `QueryTooLarge` with the count and a hint, narrower filters or a split by
-year, before anything is fetched. `list_param_values` lists the values a filter can take,
-nine of them packaged and every other fetched live. The client keeps a count and the data for 300 seconds and a list fetched
-live for a day, so the same call within that time sends nothing, and a year that Quick
-Stats publishes within those 300 seconds reads as none until they pass.
+year, before anything is fetched. `list_columns` lists the 39 columns that a filter can
+name, each with its dimension, its maximum length and its definition, from the package and
+without a request. `list_param_values` lists the values a filter can take, nine of the lists
+packaged and every other fetched live, and refuses a name that is no column before a
+request. The client keeps a count and the data for 300 seconds and a list fetched live for a
+day, so the same call within that time sends nothing, and a year that Quick Stats publishes
+within those 300 seconds reads as none until they pass.
 
 `get_data(filters, split_by_year=True)` fetches the years one at a time where one call
 cannot serve them, when its filters bound the years as `year`, `year__GE` with
@@ -94,13 +99,14 @@ empty: Quick Stats publishes no release time and each row's `load_time` carries 
 so nothing is read into it.
 
 Filters are Quick Stats column names, optionally suffixed with an operator (`__GE`,
-`__LE`, `__LIKE`, ...), mapped to values; the columns are listed in
-`docs/upstream/param_define.md`. Quick Stats ignores unknown column names, so the
+`__LE`, `__LIKE`, ...), mapped to values; `list_columns` lists the columns, and its
+description the seven operators. Quick Stats ignores unknown column names, so the
 package checks every key against its column table and raises `InvalidRequestError`,
 naming the closest valid names, before anything is sent; it checks the value of a
 packaged parameter (`state_alpha`, `sector_desc`, `unit_desc`, ...) against its packaged
 list too and refuses an unknown one with `UnknownCode` before the call, since Quick Stats
-counts no records for it.
+counts no records for it, and an integer for one with `InvalidRequestError`, since its list
+holds text.
 
 ## MCP
 
@@ -140,12 +146,13 @@ exactly tasks.__all__, and tasks_write.__all__ where the package has write tasks
 | --- | --- | --- | --- |
 | `get_counts` | `tasks.count_data(filters)` | `usda_nass_count_data` | alpha |
 | `api_GET` | `tasks.get_data(filters, split_by_year=)` | `usda_nass_get_data` | alpha |
+| none: the page [`param_define`](https://quickstats.nass.usda.gov/param_define) of the documentation, packaged | `tasks.list_columns()` | `usda_nass_list_columns` | alpha |
 | `get_param_values` | `tasks.list_param_values(param)` | `usda_nass_list_param_values` | alpha |
 
-0.4.0 serves these three tasks, where 0.3.0 served sixteen, as `## Scope` says, and
-requires xippios-core 0.5.x (`~=0.5.0`); 0.3.0 does not work with core 0.5.0. Alpha: the
-public surface may change in a minor version before 1.0 (conventions §12); `CHANGELOG.md`
-lists every change.
+0.4.0 serves the three tasks over an operation, where 0.3.0 served sixteen, as `## Scope`
+says, and `list_columns` comes with the release after it. 0.4.0 requires xippios-core 0.5.x
+(`~=0.5.0`); 0.3.0 does not work with core 0.5.0. Alpha: the public surface may change in a
+minor version before 1.0 (conventions §12); `CHANGELOG.md` lists every change.
 
 ## Upstream terms and attribution
 

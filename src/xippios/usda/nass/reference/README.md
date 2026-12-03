@@ -9,17 +9,18 @@ from xippios.usda.nass.params import PACKAGE, columns
 
 states = PackagedList.load(PACKAGE, "state_alpha")
 [record["state_alpha"] for record in states.records]  # ['AK', 'AL', ...], no network call
-[c.column for c in columns()]  # every Quick Stats column, from param_define.md
+[c.column for c in columns()]  # every Quick Stats column, as list_columns() answers them
 ```
 
 Each `reference/<name>.json` holds `{"param", "endpoint", "fetched", "records"}`:
 upstream's records under upstream's field names, a value list as records of one field named
 by its Quick Stats parameter, written by `/refresh-reference-data`'s script on core's frame
-with `PackagedList.write`, never by hand, and read with `PackagedList.load`; `columns.csv`
-is the column table of `docs/upstream/param_define.md`, rebuilt by the same script. One row
-per file: Origin is the endpoint or URL it was fetched from, or the `docs/upstream/` file it
-was rebuilt from; Fetched is the UTC time of that fetch, or the snapshot's `Fetched` time
-for a rebuilt file.
+with `PackagedList.write`, never by hand, and read with `PackagedList.load`. `columns.json`
+is the column table of the snapshot `docs/upstream/param_define.md`, its `endpoint` the
+page's URL, since no operation serves it: the same script makes it without a request, with
+`--only columns` after each refresh of the snapshot. One row per file: Origin is the
+endpoint it was fetched from, or the `docs/upstream/` file it was made from; Fetched is the
+UTC time of that fetch, or the snapshot's `Fetched` time for the file made from it.
 
 | File | Origin | Fetched |
 | --- | --- | --- |
@@ -32,4 +33,4 @@ for a rebuilt file.
 | `statisticcat_desc.json` | `GET /api/get_param_values?param=statisticcat_desc` | 2026-10-28T21:38:14Z |
 | `unit_desc.json` | `GET /api/get_param_values?param=unit_desc` | 2026-10-28T21:38:16Z |
 | `domain_desc.json` | `GET /api/get_param_values?param=domain_desc` | 2026-10-28T21:38:18Z |
-| `columns.csv` | `docs/upstream/param_define.md` (snapshot of https://quickstats.nass.usda.gov/param_define) | 2026-10-28T13:44:34Z |
+| `columns.json` | `docs/upstream/param_define.md` (snapshot of https://quickstats.nass.usda.gov/param_define) | 2026-11-26T22:23:37Z |
