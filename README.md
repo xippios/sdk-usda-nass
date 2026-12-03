@@ -26,9 +26,13 @@ operators. A documented choice that a caller cannot make stands here with its pu
 What the package adds is the list of the columns that a filter can name, from the page of
 column definitions, the count before a query, the check of each filter against the packaged
 column table and lists before a request, and a split by year where one call cannot serve a
-range. It fixes no filter, ranks nothing and derives no figure for the caller: the
-thirteen tasks of 0.3.0 that fixed filters over `api_GET` left in 0.4.0, and the query of
-each stays one `get_data` call with the same filters.
+range. One rule of that check is the package's own: one column takes one filter, so two keys
+on one column, whatever their operators, are refused before a request. The recordings back it
+on two columns, `year` and `week_ending`, on each of which Quick Stats kept one of two bounds
+(`docs/upstream/OBSERVED.md`, "One bound on year a query" and "Two bounds on week_ending"),
+and no two keys on a third column were sent. It fixes no filter, ranks nothing and derives
+no figure for the caller: the thirteen tasks of 0.3.0 that fixed filters over `api_GET` left
+in 0.4.0, and the query of each stays one `get_data` call with the same filters.
 
 ## Install
 

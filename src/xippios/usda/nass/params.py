@@ -225,7 +225,9 @@ def validate_filters(filters: Filters, *, split_by_year: bool = False) -> dict[s
     ``week_ending``, and answers ``year=20x2`` with HTTP 500, the answer of an outage
     (``docs/upstream/OBSERVED.md``, "An unknown column is ignored", "An unknown value counts
     0", "One bound on year a query", "Two bounds on week_ending" and "A malformed year: HTTP
-    500"). A key is ``<column>`` or ``<column>__<OPERATOR>``, and one column takes one key.
+    500"). A key is ``<column>`` or ``<column>__<OPERATOR>``, and one column takes one key,
+    a rule of the package's own: the recordings back it on ``year`` and ``week_ending``
+    alone, and no two keys on a third column were sent.
     The value of a bare key that names a packaged parameter (``PACKAGED_PARAMS``) must be in
     its packaged list, compared without regard to case as Quick Stats compares it, and the
     value of ``year``, bare or with a comparison, must be a whole year; a key with another
