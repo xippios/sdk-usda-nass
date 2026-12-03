@@ -1,7 +1,7 @@
 {
   "param": "group_desc",
   "endpoint": "get_param_values",
-  "fetched": "2026-10-28T21:38:05Z",
+  "fetched": "2026-12-03T11:58:08Z",
   "records": [
     {
       "group_desc": "ANIMAL TOTALS"

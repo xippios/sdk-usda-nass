@@ -24,14 +24,14 @@ UTC time of that fetch, or the snapshot's `Fetched` time for the file made from 
 
 | File | Origin | Fetched |
 | --- | --- | --- |
-| `source_desc.json` | `GET /api/get_param_values?param=source_desc` | 2026-10-28T21:37:56Z |
-| `sector_desc.json` | `GET /api/get_param_values?param=sector_desc` | 2026-10-28T21:38:01Z |
-| `group_desc.json` | `GET /api/get_param_values?param=group_desc` | 2026-10-28T21:38:05Z |
-| `agg_level_desc.json` | `GET /api/get_param_values?param=agg_level_desc` | 2026-10-28T21:38:09Z |
-| `freq_desc.json` | `GET /api/get_param_values?param=freq_desc` | 2026-10-28T21:38:10Z |
-| `state_alpha.json` | `GET /api/get_param_values?param=state_alpha` | 2026-10-28T21:38:12Z |
-| `statisticcat_desc.json` | `GET /api/get_param_values?param=statisticcat_desc` | 2026-10-28T21:38:14Z |
-| `unit_desc.json` | `GET /api/get_param_values?param=unit_desc` | 2026-10-28T21:38:16Z |
-| `domain_desc.json` | `GET /api/get_param_values?param=domain_desc` | 2026-10-28T21:38:18Z |
+| `source_desc.json` | `GET /api/get_param_values?param=source_desc` | 2026-12-03T11:58:05Z |
+| `sector_desc.json` | `GET /api/get_param_values?param=sector_desc` | 2026-12-03T11:58:06Z |
+| `group_desc.json` | `GET /api/get_param_values?param=group_desc` | 2026-12-03T11:58:08Z |
+| `agg_level_desc.json` | `GET /api/get_param_values?param=agg_level_desc` | 2026-12-03T11:58:12Z |
+| `freq_desc.json` | `GET /api/get_param_values?param=freq_desc` | 2026-12-03T11:58:14Z |
+| `state_alpha.json` | `GET /api/get_param_values?param=state_alpha` | 2026-12-03T11:58:16Z |
+| `statisticcat_desc.json` | `GET /api/get_param_values?param=statisticcat_desc` | 2026-12-03T11:58:20Z |
+| `unit_desc.json` | `GET /api/get_param_values?param=unit_desc` | 2026-12-03T11:58:22Z |
+| `domain_desc.json` | `GET /api/get_param_values?param=domain_desc` | 2026-12-03T11:58:24Z |
 | `columns.json` | `docs/upstream/param_define.md` (snapshot of https://quickstats.nass.usda.gov/param_define) | 2026-11-26T22:23:37Z |
-| `commodity_desc.json` | `GET /api/get_param_values?param=commodity_desc` | 2026-10-28T15:10:01Z |
+| `commodity_desc.json` | `GET /api/get_param_values?param=commodity_desc` | 2026-12-03T11:58:10Z |
