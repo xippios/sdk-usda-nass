@@ -421,13 +421,25 @@ def test_a_commodity_with_an_operator_is_sent_unchecked(
 @pytest.mark.anyio
 async def test_the_text_of_filters_names_the_way_to_a_commodity_newer_than_the_list() -> None:
     """An agent reads in the text of ``filters`` that ``commodity_desc`` is checked and how a
-    commodity newer than the packaged list is sent, with an operator."""
+    commodity newer than the packaged list is sent, with an operator, and a reader of the
+    README the same. Each says what holds and no more: the value of a packaged parameter
+    given with an operator is not checked against its list, while its key still is, and
+    ``year__GE`` takes a whole year, as ``validate_filters`` says
+    (https://github.com/xippios/sdk-usda-nass/pull/121, finding 1)."""
     tools = {tool.name: tool for tool in await server.list_tools()}
-    for name in ("usda_nass_count_data", "usda_nass_get_data"):
-        schema = tools[name].input_schema["properties"]["filters"]
-        text = " ".join(schema["description"].split())
-        assert "``commodity_desc``" in text, name
-        assert "``commodity_desc__LIKE``" in text, name
+    texts = {
+        name: " ".join(tools[name].input_schema["properties"]["filters"]["description"].split())
+        for name in ("usda_nass_count_data", "usda_nass_get_data")
+    }
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    texts["README.md"] = " ".join(readme.split())
+    for name, text in texts.items():
+        assert "commodity_desc``" in text or "`commodity_desc`" in text, name
+        assert "commodity_desc__LIKE" in text, name
+        assert "given with an operator" in text, name
+        assert "is not checked against its list" in text, name
+        assert "sent unchecked" not in text, name
+        assert "checked as a key only" not in text, name
 
 
 SMALL_FILTERS: dict[str, str | int] = {
