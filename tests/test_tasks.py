@@ -23,6 +23,7 @@ from xippios.core import (
     PackagedCodes,
     PackagedList,
     UnknownCode,
+    UpstreamError,
     ValidationError,
     load_json,
 )
@@ -43,7 +44,7 @@ from xippios.core.testing import (
 )
 
 from xippios.usda.nass import api, tasks
-from xippios.usda.nass._client import BASE_URL, config
+from xippios.usda.nass._client import BASE_URL, client, config
 from xippios.usda.nass.errors import MCP_SPLIT_YEARS, SPLIT_CEILING, QueryTooLarge
 from xippios.usda.nass.mcp import run, server
 from xippios.usda.nass.models import ApiGetResponse, GetCountsResponse, QuickStatsRecord
@@ -2319,32 +2320,240 @@ def test_get_data_states_the_most_requests_one_call_spends() -> None:
     assert bound in " ".join(lead.replace("``", "").split())
 
 
+CENSUS_FILTERS: dict[str, str | int] = {  # those of api_get/corn_production_census_ky_2012
+    "source_desc": "CENSUS",
+    "commodity_desc": "CORN",
+    "util_practice_desc": "GRAIN",
+    "statisticcat_desc": "PRODUCTION",
+    "unit_desc": "BU",
+    "agg_level_desc": "COUNTY",
+    "state_alpha": "KY",
+    "year": 2012,
+    "domain_desc": "TOTAL",
+}
+
+
 @pytest.mark.anyio
 async def test_a_cut_answer_of_get_data_names_the_filters_that_narrow_it(
-    replay_fixture: ReplayFixture, monkeypatch: pytest.MonkeyPatch
+    replay_fixture: ReplayFixture,
 ) -> None:
     """``usda_nass_get_data`` keeps the family's bounds and a note of its own that names the
     filters that narrow a query, since the default note promises none (conventions §8;
     sdk-core ADR-0038, decision 3). The tool stays unpaged: a continuation would send its
     count and its data again once the cache's bound is passed, which a year of data can
-    pass (sdk-core ADR-0061, decision 9). The recorded split of 26 records goes through the
-    cap with its rows lowered to 10 for this test alone."""
-    from xippios.core import ResultCap
-    from xippios.core.mcp import ToolSet, build_server
-
+    pass (sdk-core ADR-0061, decision 9). The server cuts the recorded 117 records of one
+    query, fewer than its 200 rows, by its 64 KB, with ``MCP_CAPS`` as the package ships it
+    (https://github.com/xippios/sdk-usda-nass/issues/46)."""
     own = tasks.MCP_CAPS["get_data"]
     assert (own.max_rows, own.max_bytes, own.paged) == (200, 65_536, False)
     assert own.note is not None
     for name in ("year", "state_alpha", "agg_level_desc", "statisticcat_desc"):
         assert name in own.note
-    lowered = ResultCap(max_rows=10, note=own.note)
-    monkeypatch.setattr(tasks, "MCP_CAPS", {**tasks.MCP_CAPS, "get_data": lowered})
-    hosted = build_server(ToolSet.from_tasks("usda-nass", tasks))
-    mount_real_split(replay_fixture)
-    payload = await mcp_call(
-        hosted, "usda_nass_get_data", {"filters": PRICES_FILTERS, "split_by_year": True}
-    )
-    assert len(payload["data"]) == 10
-    assert payload["note"].startswith("showing 10 of 26 rows")
+    counted = replay_fixture("get_counts", "corn_production_census_ky_2012")
+    fetched = replay_fixture("api_get", "corn_production_census_ky_2012")
+    payload = await mcp_call(server, "usda_nass_get_data", {"filters": CENSUS_FILTERS})
+    assert (counted.call_count, fetched.call_count) == (1, 1)
+    assert payload["meta"]["total"] == 117
+    kept = len(payload["data"])
+    assert 0 < kept < 117
+    assert payload["note"].startswith(f"showing {kept} of 117 rows")
     assert payload["note"].endswith(own.note)
     assert "offset" not in payload["note"]
+
+
+# --- what Quick Stats does with filters, each behavior from its recording of 2026-12-03, with
+# a note in docs/upstream/OBSERVED.md (https://github.com/xippios/sdk-usda-nass/issues/52) ---
+
+
+WEEKS_FILTERS: dict[str, str | int] = {  # those of api_get/corn_progress_planted_ia_2024
+    "commodity_desc": "CORN",
+    "year": 2024,
+    "freq_desc": "WEEKLY",
+    "statisticcat_desc": "PROGRESS",
+    "agg_level_desc": "STATE",
+    "state_alpha": "IA",
+    "unit_desc": "PCT PLANTED",
+}
+
+
+@pytest.mark.anyio
+async def test_upstream_answers_the_data_of_year_ge_with_year_le_as_year_ge_alone(
+    replay_fixture: ReplayFixture, fixtures_dir: Path
+) -> None:
+    """Characterisation at layer 1: ``api_GET`` reads the pair as ``get_counts`` does. Iowa's
+    corn prices from 2023 to 2023 come with those of every year since, 49 records in place of
+    the 13 that 2023 holds. The data got the pair in this order alone and no ``year__LT``."""
+    route = replay_fixture("api_get", "corn_price_received_ia_year_ge_2023_le_2023")
+    records = (await api.api_get({**PRICES_FILTERS, "year__LE": 2023})).payload.data
+    assert sent_urls(route)[0].endswith(f"&year__GE=2023&year__LE=2023&format=JSON&key={REDACTED}")
+    assert len(records) == 49
+    assert {record.year for record in records} == {2023, 2024, 2025, 2026}
+    asked_for = [record for record in records if record.year == 2023]
+    assert asked_for == recorded_chunk(fixtures_dir, "corn_price_received_ia_2023")
+
+
+@pytest.mark.anyio
+async def test_upstream_holds_the_lower_of_two_bounds_on_week_ending_alone(
+    replay_fixture: ReplayFixture, fixtures_dir: Path
+) -> None:
+    """Characterisation at layer 1: of two bounds on ``week_ending`` the data holds the lower
+    alone, on ``week_ending`` as on ``year``; neither bound was sent alone, so whether
+    ``week_ending__LE`` is read at all stays open. Of the eleven recorded weeks, 3 lie
+    between the bounds, 6 under the upper alone and 8 over the lower alone, and the answer is
+    those 8."""
+    replay_fixture("api_get", "corn_progress_planted_ia_2024_week_ending")
+    bounds = {"week_ending__GE": "2024-04-20", "week_ending__LE": "2024-05-10"}
+    answered = (await api.api_get({**WEEKS_FILTERS, **bounds})).payload.data
+    weeks = recorded_chunk(fixtures_dir, "corn_progress_planted_ia_2024")
+    dated = [(record, str(record.week_ending)) for record in weeks]
+    since = [record for record, day in dated if day >= "2024-04-20"]
+    until = [record for record, day in dated if day <= "2024-05-10"]
+    both = [record for record in since if record in until]
+    assert (len(weeks), len(since), len(until), len(both)) == (11, 8, 6, 3)
+    assert answered == since
+
+
+@pytest.mark.anyio
+async def test_upstream_counts_a_column_given_twice_otherwise_than_its_second_value(
+    replay_fixture: ReplayFixture, fixtures_dir: Path
+) -> None:
+    """Characterisation at layer 1: ``state_alpha=VA&state_alpha=IA`` counts 14 corn prices of
+    2023, where Iowa alone counted 13, and the data of the same day still holds Iowa's 13 of
+    2023. The reading is that the two states are alternatives, with one record for Virginia,
+    whose count alone was not sent, so 14 also fits a query that keeps ``VA`` and drops
+    ``IA``. ``Filters`` holds one value a key, so the query goes to the client as the wrapper
+    hands it on."""
+    both = replay_fixture(
+        "get_counts", "corn_price_received_va_and_ia_2023", match_params=["state_alpha"]
+    )
+    replay_fixture("get_counts", "corn_price_received_ia_2023", match_params=["state_alpha"])
+    prices = {name: PRICES_FILTERS[name] for name in PRICES_FILTERS if "__" not in name}
+    iowa = (await api.get_counts({**prices, "year": 2023})).payload.count
+    answer = await client.get_answer(
+        "/get_counts/",
+        params={**prices, "state_alpha": ["VA", "IA"], "year": 2023},
+        parse=GetCountsResponse,
+        endpoint="get_counts",
+    )
+    assert "&state_alpha=VA&state_alpha=IA&" in sent_urls(both)[0]
+    assert (answer.payload.count, iowa) == (14, 13)
+    fixture = load_fixture(
+        fixtures_dir / "api_get" / "corn_price_received_ia_year_ge_2023_le_2023.json"
+    )
+    same_day = ApiGetResponse.model_validate_json(fixture.response.content).data
+    assert len([record for record in same_day if record.year == 2023]) == iowa
+
+
+@pytest.mark.anyio
+async def test_upstream_counts_no_corn_yield_of_a_county_outside_the_domain_total(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """Characterisation at layer 1: corn yields by county count 0 under a ``domain_desc``
+    other than ``TOTAL``, in any year or state. The reading is that each stands under
+    ``TOTAL``; the same filters without ``domain_desc__NE`` were not counted."""
+    replay_fixture("get_counts", "corn_yield_county_domain_not_total")
+    yields: dict[str, str | int] = {
+        "commodity_desc": "CORN",
+        "statisticcat_desc": "YIELD",
+        "agg_level_desc": "COUNTY",
+        "domain_desc__NE": "TOTAL",
+    }
+    assert (await api.get_counts(yields)).payload.count == 0
+
+
+@pytest.mark.anyio
+async def test_upstream_holds_a_bound_on_load_time(
+    replay_fixture: ReplayFixture, fixtures_dir: Path
+) -> None:
+    """Characterisation at layer 1: ``load_time__GE=2016-01-01`` keeps, of Virginia's two corn
+    areas of 2012, the one loaded in 2018 and not the one loaded in 2015."""
+    replay_fixture("api_get", "corn_va_2012_area_planted_load_time_ge_2016")
+    answered = (await api.api_get({**SMALL_FILTERS, "load_time__GE": "2016-01-01"})).payload.data
+    without = recorded_chunk(fixtures_dir, "corn_va_2012_area_planted")
+    assert [record.load_time.year for record in without] == [2015, 2018]
+    assert answered == without[1:]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("wrapper", ["get_counts", "api_get"])
+async def test_upstream_answers_a_malformed_year_with_http_500(
+    replay_fixture: ReplayFixture, monkeypatch: pytest.MonkeyPatch, wrapper: str
+) -> None:
+    """Characterisation at layer 1: ``year=20x2`` is answered with HTTP 500 and a page of HTML
+    that says to come back later, by the count and by the data, and not with the count of 0 or
+    the HTTP 400 of filters without a record. So the client takes it for an outage and sends
+    the request four times before it raises."""
+
+    async def no_wait(seconds: float) -> None:
+        """The client's backoff, without its time."""
+
+    monkeypatch.setattr(client, "_sleep", no_wait)
+    route = replay_fixture(wrapper, "corn_va_area_planted_year_20x2")
+    with pytest.raises(UpstreamError) as info:
+        await getattr(api, wrapper)({**SMALL_FILTERS, "year": "20x2"})
+    assert info.value.status == 500
+    assert "Please come back later" in (info.value.body or "")
+    assert route.call_count == config.retry.max_attempts == 4
+
+
+async def listed(param: str, filters: dict[str, str | int]) -> list[str]:
+    """``get_param_values`` with ``filters`` beside its ``param``, which the wrapper, as
+    upstream documents the operation, does not take."""
+    answer = await client.get_answer(
+        "/get_param_values/",
+        params={"param": param, **filters},
+        parse=dict[str, list[str]],
+        endpoint="get_param_values",
+    )
+    return answer.payload[param]
+
+
+@pytest.mark.anyio
+async def test_upstream_narrows_a_list_of_values_by_filters(
+    replay_fixture: ReplayFixture, fixtures_dir: Path
+) -> None:
+    """Characterisation at layer 1: ``get_param_values``, documented with ``param`` alone,
+    reads filters too. ``county_name`` with ``state_alpha=TX`` lists 256 names, those of
+    Texas's 254 counties and two for other counties, and not the counties that Kentucky's
+    recorded records name and Texas lacks; ``class_desc`` with ``commodity_desc=CATTLE`` lists
+    cattle's 48 classes."""
+    replay_fixture("get_param_values", "county_name_tx", match_params=["param"])
+    replay_fixture("get_param_values", "class_desc_cattle", match_params=["param"])
+    texas = await listed("county_name", {"state_alpha": "TX"})
+    assert len(texas) == 256
+    assert {"HARRIS", "OTHER COUNTIES", "OTHER (COMBINED) COUNTIES"} <= set(texas)
+    kentucky = recorded_chunk(fixtures_dir, "corn_production_census_ky_2012")
+    assert "BALLARD" in {record.county_name for record in kentucky}
+    assert "BALLARD" not in texas
+    classes = await listed("class_desc", {"commodity_desc": "CATTLE"})
+    assert len(classes) == 48
+    assert {"INCL CALVES", "COWS, BEEF"} <= set(classes)
+
+
+@pytest.mark.anyio
+async def test_upstream_lists_no_value_for_filters_that_match_no_record(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """Characterisation at layer 1: for filters that count 0, ``get_param_values`` answers
+    HTTP 200 and the empty list under the parameter, and not the HTTP 400 ``no value`` of a
+    parameter that it does not know."""
+    replay_fixture("get_param_values", "class_desc_no_match")
+    replay_fixture("get_counts", "no_match")
+    nothing: dict[str, str | int] = {"commodity_desc": "CORN", "year": 1800, "state_alpha": "VA"}
+    assert (await api.get_counts(nothing)).payload.count == 0
+    assert await listed("class_desc", nothing) == []
+
+
+@pytest.mark.anyio
+async def test_upstream_pads_a_code_in_value_with_spaces(replay_fixture: ReplayFixture) -> None:
+    """Characterisation at layer 1: of the 117 counties of the Census answer three are
+    withheld, printed ``(D)`` behind 17 spaces in ``Value`` and without a space in ``CV (%)``.
+    ``value`` keeps what upstream printed, and neither text reads as a number."""
+    replay_fixture("api_get", "corn_production_census_ky_2012")
+    records = (await api.api_get(CENSUS_FILTERS)).payload.data
+    assert len(records) == 117
+    unread = [record for record in records if record.value_number is None]
+    assert [(record.value, record.cv_percent) for record in unread] == [(f"{'(D)':>20}", "(D)")] * 3
+    assert all(record.cv_percent_number is None for record in unread)
+    read = [record for record in records if record.value_number is not None]
+    assert all(record.cv_percent_number is not None for record in read)

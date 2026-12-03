@@ -13,8 +13,9 @@ Each note ends with its probe: the date, the operation by its resource's name an
 sample. A sample recorded as a fixture is named by its path under `tests/fixtures/`, whose
 `recorded_at` gives the time of the request, and a packaged list by its file, whose
 `fetched` gives the time of its fetch. A probe that kept no answer names its request. The
-notes moved here on 2026-11-26 from the README, `CLAUDE.md`, `_client.py`, `params.py`,
-`tasks.py` and the reference script; no request was sent to write this file.
+first notes moved here on 2026-11-26 from the README, `CLAUDE.md`, `_client.py`, `params.py`,
+`tasks.py` and the reference script, and no request was sent for them. The probes of
+2026-12-03 were sent for this file (https://github.com/xippios/sdk-usda-nass/issues/52).
 
 ## Error answers
 
@@ -45,6 +46,21 @@ and `tests/fixtures/get_counts/no_match.json`.
 Probe: 2026-10-22, `get_param_values`; sample
 `tests/fixtures/get_param_values/unknown_param.json`.
 
+### A malformed year: HTTP 500
+
+Virginia's corn area planted with `year=20x2` answers HTTP 500 from `get_counts` and from
+`api_GET`, each with a page of HTML that says "Please come back later". It is neither the
+count of 0 of an unknown value nor the "bad request - invalid query" that the documentation
+gives to a wrong parameter value. The page is the one of an outage, and the two recordings do
+not tell the value from an outage as its cause. The ten requests sent in the 18 seconds before
+it were answered with HTTP 200, which speaks for the value, the last of them a second before
+it, to the same filters with `year=2012` and a bound on `load_time`. No other malformed value
+was sent.
+
+Probe: 2026-12-03, `get_counts` and `api_GET`; samples
+`tests/fixtures/get_counts/corn_va_area_planted_year_20x2.json` and
+`tests/fixtures/api_get/corn_va_area_planted_year_20x2.json`.
+
 ## Filters
 
 ### One bound on year a query
@@ -55,12 +71,83 @@ alone, where 2023 counts 8,635 and 2024 counts 12,799. Iowa with `year__GE=2023`
 `year__LT=2025` counts 1,425,389, far more than `year__GE=2023` alone: the lower bound is
 dropped.
 
+`api_GET` reads the pair as `get_counts` does. Iowa's corn prices with `year__GE=2023` and
+`year__LE=2023` are 49 records, of the years 2023 to 2026, the current one, where `year=2023`
+answers 13: the upper bound is not read. `api_GET` got the pair in this order alone and no
+`year__LT`, and the count of the same filters was not sent, so the other order and the lower
+bound dropped beside `year__LT` are shown for the count alone.
+
 Probe: 2026-10-28, `get_counts`; samples `tests/fixtures/get_counts/ia_2023_2024.json`,
 `tests/fixtures/get_counts/ia_2023_2024_le_first.json`,
 `tests/fixtures/get_counts/ia_since_2023.json`,
 `tests/fixtures/get_counts/ia_2023_2024_2023.json`,
 `tests/fixtures/get_counts/ia_2023_2024_2024.json` and
-`tests/fixtures/get_counts/ia_2023_lt_2025.json`.
+`tests/fixtures/get_counts/ia_2023_lt_2025.json`. 2026-12-03, `api_GET`; samples
+`tests/fixtures/api_get/corn_price_received_ia_year_ge_2023_le_2023.json` and, recorded
+2026-10-22, `tests/fixtures/api_get/corn_price_received_ia_2023.json`.
+
+### Two bounds on week_ending
+
+Iowa's corn planted in 2024 is eleven weeks, of which 3 end from 2024-04-20 to 2024-05-10.
+With `week_ending__GE=2024-04-20` and `week_ending__LE=2024-05-10` `api_GET` answers the 8
+weeks that the lower bound gives: the upper bound does not hold beside the lower, on
+`week_ending` as on `year`. Neither bound was sent alone, so the answer does not tell an upper
+bound dropped beside a lower one from a `week_ending__LE` that Quick Stats never reads. Two
+bounds were sent on no third column, and on `week_ending` neither in the other order nor to
+`get_counts`.
+
+Probe: 2026-12-03, `api_GET`; samples
+`tests/fixtures/api_get/corn_progress_planted_ia_2024_week_ending.json` and, recorded
+2026-10-22, `tests/fixtures/api_get/corn_progress_planted_ia_2024.json`.
+
+### A bound on load_time holds
+
+Virginia's corn area planted of 2012 is two records, loaded on 2015-06-03 and 2018-01-23.
+With `load_time__GE=2016-01-01` `api_GET` answers the second alone: Quick Stats reads a date
+as a bound on the column, which prints a date and a time. Neither a time of day nor another
+operator was sent.
+
+Probe: 2026-12-03, `api_GET`; samples
+`tests/fixtures/api_get/corn_va_2012_area_planted_load_time_ge_2016.json` and, recorded
+2026-10-22, `tests/fixtures/api_get/corn_va_2012_area_planted.json`.
+
+### A column given twice
+
+`state_alpha=VA&state_alpha=IA` counts 14 corn prices of 2023, where Iowa alone counted 13 on
+2026-10-28 and the data of `year__GE=2023` with `year__LE=2023`, recorded seven seconds before,
+still holds Iowa's 13 of 2023. The reading is that Quick Stats counts the two states as
+alternatives, which its documentation does not state, and it assumes one record for Virginia.
+Virginia alone was not counted, so 14 also fits a query that keeps `VA` and drops `IA`, and no
+other column was given twice.
+
+Probe: 2026-12-03, `get_counts` and `api_GET`; samples
+`tests/fixtures/get_counts/corn_price_received_va_and_ia_2023.json`,
+`tests/fixtures/api_get/corn_price_received_ia_year_ge_2023_le_2023.json` and, recorded
+2026-10-28, `tests/fixtures/get_counts/corn_price_received_ia_2023.json`.
+
+### No corn yield of a county outside the domain TOTAL
+
+Corn yields by county with `domain_desc__NE=TOTAL` count 0 over every state and year. The
+reading is that each stands under the `domain_desc` `TOTAL`. The same filters without
+`domain_desc__NE` were not counted, so the 0 is not shown to come from the domain, the count
+was sent for corn alone, and no recording shows an `__NE` that keeps records.
+
+Probe: 2026-12-03, `get_counts`; sample
+`tests/fixtures/get_counts/corn_yield_county_domain_not_total.json`.
+
+### Filters narrow a list of values
+
+`get_param_values` is documented with `param` alone and reads filters beside it.
+`param=county_name` with `state_alpha=TX` lists 256 names, the 254 counties of Texas with
+`OTHER COUNTIES` and `OTHER (COMBINED) COUNTIES`, and `param=class_desc` with
+`commodity_desc=CATTLE` lists 48 classes. For filters that match no record, corn in Virginia
+in 1800, it answers HTTP 200 and the empty list, `{"class_desc":[]}`, and not the HTTP 400 of
+an unknown parameter. No filter with an operator was sent, and neither list was fetched whole.
+
+Probe: 2026-12-03, `get_param_values`; samples
+`tests/fixtures/get_param_values/county_name_tx.json`,
+`tests/fixtures/get_param_values/class_desc_cattle.json` and
+`tests/fixtures/get_param_values/class_desc_no_match.json`.
 
 ### A value's case is ignored
 
@@ -107,17 +194,30 @@ series, and `load_time` prints a date and a time with three decimals and no zone
 Probe: 2026-10-22, `api_GET`; samples `tests/fixtures/api_get/corn_va_2012_area_planted.json`
 and `tests/fixtures/api_get/corn_progress_planted_ia_2024.json`.
 
+### A code in Value is padded with spaces
+
+A withheld figure of the Census prints `(D)` behind 17 spaces in `Value`, 20 characters in
+all, and `(D)` without a space in `CV (%)`. Of the 117 counties of Kentucky's corn grain
+production of 2012 three are withheld, and the others print a number in both fields. No other
+code and no code of a survey is recorded.
+
+Probe: 2026-12-03, `api_GET`; sample
+`tests/fixtures/api_get/corn_production_census_ky_2012.json`.
+
 ### A record is about 900 bytes
 
-A record of `api_GET` takes 920 to 950 bytes of JSON: 13 records of corn prices in Iowa take
-11,992 bytes, 11 of corn planted in Iowa 10,391 and 2 of corn planted in Virginia 1,866. At
-that size 50,000 records are about 46 MB, and an answer passes core's cache bound of 8 MiB
-from about 9,000 records, an estimate.
+A record of `api_GET` takes 920 to 970 bytes of JSON: 13 records of corn prices in Iowa take
+11,992 bytes, 11 of corn planted in Iowa 10,391, 2 of corn planted in Virginia 1,866 and 117
+of corn by county in Kentucky, as many as `get_counts` counts, 113,292. At that size 50,000
+records are 46 to 48 MB, and an answer passes core's cache bound of 8 MiB from about 9,000
+records, an estimate.
 
 Probe: 2026-10-22, `api_GET`; samples
 `tests/fixtures/api_get/corn_price_received_ia_2023.json`,
 `tests/fixtures/api_get/corn_progress_planted_ia_2024.json` and
-`tests/fixtures/api_get/corn_va_2012_area_planted.json`.
+`tests/fixtures/api_get/corn_va_2012_area_planted.json`. 2026-12-03, `api_GET` and
+`get_counts`; samples `tests/fixtures/api_get/corn_production_census_ky_2012.json` and
+`tests/fixtures/get_counts/corn_production_census_ky_2012.json`.
 
 ### The lists' lengths
 
@@ -148,7 +248,7 @@ answer.
 
 No answer carries a header of a quota or of the requests left: each recording holds `date`,
 `server` (`Kestrel`), `strict-transport-security`, `x-content-type-options`, `content-type`
-on all but the two error answers of `api_GET`, and four headers of the proxy in front,
+on all but the HTTP 400 and the HTTP 413 of `api_GET`, and four headers of the proxy in front,
 `x-author`, `x-proxyversion`, `x-cache` and `x-handler-apgw-05-12`. The documentation
 states no rate limit.
 

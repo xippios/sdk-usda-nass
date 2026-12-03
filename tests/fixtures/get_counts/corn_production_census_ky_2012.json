@@ -1,0 +1,53 @@
+{
+  "recorded_at": "2026-12-03T10:14:24.201333Z",
+  "request": {
+    "body": null,
+    "body_base64": false,
+    "content_type": null,
+    "method": "GET",
+    "url": "https://quickstats.nass.usda.gov/api/get_counts/?source_desc=CENSUS&commodity_desc=CORN&util_practice_desc=GRAIN&statisticcat_desc=PRODUCTION&unit_desc=BU&agg_level_desc=COUNTY&state_alpha=KY&year=2012&domain_desc=TOTAL&key=REDACTED"
+  },
+  "response": {
+    "body": "{\"count\":117}",
+    "body_base64": false,
+    "headers": [
+      [
+        "date",
+        "Thu, 03 Dec 2026 10:14:22 GMT"
+      ],
+      [
+        "content-type",
+        "application/json"
+      ],
+      [
+        "server",
+        "Kestrel"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains; preload"
+      ],
+      [
+        "x-author",
+        "NICE HYPE (RJ)"
+      ],
+      [
+        "x-proxyversion",
+        "0.8.5"
+      ],
+      [
+        "x-cache",
+        "Miss"
+      ],
+      [
+        "x-handler-apgw-05-12",
+        "APPGW-Public"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ]
+    ],
+    "status": 200
+  }
+}

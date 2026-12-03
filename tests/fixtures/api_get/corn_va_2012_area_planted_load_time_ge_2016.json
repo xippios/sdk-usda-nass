@@ -1,0 +1,53 @@
+{
+  "recorded_at": "2026-12-03T10:14:40.026865Z",
+  "request": {
+    "body": null,
+    "body_base64": false,
+    "content_type": null,
+    "method": "GET",
+    "url": "https://quickstats.nass.usda.gov/api/api_GET/?commodity_desc=CORN&state_alpha=VA&statisticcat_desc=AREA+PLANTED&agg_level_desc=STATE&year=2012&load_time__GE=2016-01-01&format=JSON&key=REDACTED"
+  },
+  "response": {
+    "body": "{\"data\":[{\"commodity_desc\":\"CORN\",\"reference_period_desc\":\"YEAR - MAR ACREAGE\",\"class_desc\":\"ALL CLASSES\",\"location_desc\":\"VIRGINIA\",\"begin_code\":\"00\",\"county_code\":\"\",\"watershed_code\":\"00000000\",\"agg_level_desc\":\"STATE\",\"country_name\":\"UNITED STATES\",\"congr_district_code\":\"\",\"state_ansi\":\"51\",\"load_time\":\"2018-01-23 08:13:26.000\",\"domain_desc\":\"TOTAL\",\"group_desc\":\"FIELD CROPS\",\"CV (%)\":\"\",\"state_alpha\":\"VA\",\"source_desc\":\"SURVEY\",\"end_code\":\"00\",\"watershed_desc\":\"\",\"county_name\":\"\",\"short_desc\":\"CORN - ACRES PLANTED\",\"region_desc\":\"\",\"asd_code\":\"\",\"state_fips_code\":\"51\",\"unit_desc\":\"ACRES\",\"year\":2012,\"prodn_practice_desc\":\"ALL PRODUCTION PRACTICES\",\"zip_5\":\"\",\"util_practice_desc\":\"ALL UTILIZATION PRACTICES\",\"statisticcat_desc\":\"AREA PLANTED\",\"country_code\":\"9000\",\"county_ansi\":\"\",\"state_name\":\"VIRGINIA\",\"domaincat_desc\":\"NOT SPECIFIED\",\"Value\":\"500,000\",\"week_ending\":\"\",\"asd_desc\":\"\",\"sector_desc\":\"CROPS\",\"freq_desc\":\"ANNUAL\"}]}",
+    "body_base64": false,
+    "headers": [
+      [
+        "date",
+        "Thu, 03 Dec 2026 10:14:39 GMT"
+      ],
+      [
+        "content-type",
+        "application/json"
+      ],
+      [
+        "server",
+        "Kestrel"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains; preload"
+      ],
+      [
+        "x-author",
+        "NICE HYPE (RJ)"
+      ],
+      [
+        "x-proxyversion",
+        "0.8.5"
+      ],
+      [
+        "x-cache",
+        "Miss"
+      ],
+      [
+        "x-handler-apgw-05-12",
+        "APPGW-Public"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ]
+    ],
+    "status": 200
+  }
+}

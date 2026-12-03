@@ -1,0 +1,53 @@
+{
+  "recorded_at": "2026-12-03T10:14:43.293190Z",
+  "request": {
+    "body": null,
+    "body_base64": false,
+    "content_type": null,
+    "method": "GET",
+    "url": "https://quickstats.nass.usda.gov/api/api_GET/?commodity_desc=CORN&state_alpha=VA&statisticcat_desc=AREA+PLANTED&agg_level_desc=STATE&year=20x2&format=JSON&key=REDACTED"
+  },
+  "response": {
+    "body": "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\"\n    \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\">\n<html xmlns=\"http://www.w3.org/1999/xhtml\" xml:lang=\"en\" lang=\"en\">\n<head>\n    <meta http-equiv=\"Content-Language\" content=\"en\" />\n    <meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\" />\n    <title>QuickStats</title>\n    <script type=\"text/javascript\">\n        <!--\n        function toggleDump (dumpElement) {\n            var e = document.getElementById( dumpElement );\n            if (e.style.display == \"none\") {\n                e.style.display = \"\";\n            }\n            else {\n                e.style.display = \"none\";\n            }\n        }\n        -->\n    </script>\n    <style type=\"text/css\">\n        body {\n            font-family: \"Bitstream Vera Sans\", \"Trebuchet MS\", Verdana,\n                         Tahoma, Arial, helvetica, sans-serif;\n            color: #333;\n            background-color: #eee;\n            margin: 0px;\n            padding: 0px;\n        }\n        :link, :link:hover, :visited, :visited:hover {\n            color: #000;\n        }\n        div.box {\n            position: relative;\n            background-color: #ccc;\n            border: 1px solid #aaa;\n            padding: 4px;\n            margin: 10px;\n        }\n        div.error {\n            background-color: #cce;\n            border: 1px solid #755;\n            padding: 8px;\n            margin: 4px;\n            margin-bottom: 10px;\n        }\n        div.infos {\n            background-color: #eee;\n            border: 1px solid #575;\n            padding: 8px;\n            margin: 4px;\n            margin-bottom: 10px;\n        }\n        div.name {\n            background-color: #cce;\n            border: 1px solid #557;\n            padding: 8px;\n            margin: 4px;\n        }\n        code.error {\n            display: block;\n            margin: 1em 0;\n            overflow: auto;\n        }\n        div.name h1, div.error p {\n            margin: 0;\n        }\n        h2 {\n            margin-top: 0;\n            margin-bottom: 10px;\n            font-size: medium;\n            font-weight: bold;\n            text-decoration: underline;\n        }\n        h1 {\n            font-size: medium;\n            font-weight: normal;\n        }\n        /* from http://users.tkk.fi/~tkarvine/linux/doc/pre-wrap/pre-wrap-css3-mozilla-opera-ie.html */\n        /* Browser specific (not valid) styles to make preformatted text wrap */\n        pre {\n            white-space: pre-wrap;       /* css-3 */\n            white-space: -moz-pre-wrap;  /* Mozilla, since 1999 */\n            white-space: -pre-wrap;      /* Opera 4-6 */\n            white-space: -o-pre-wrap;    /* Opera 7 */\n            word-wrap: break-word;       /* Internet Explorer 5.5+ */\n        }\n    </style>\n</head>\n<body>\n    <div class=\"box\">\n        <div class=\"error\"></div>\n        <div class=\"infos\"><pre>\n(en) Please come back later\n(fr) SVP veuillez revenir plus tard\n(de) Bitte versuchen sie es spaeter nocheinmal\n(at) Konnten's bitt'schoen spaeter nochmal reinschauen\n(no) Vennligst prov igjen senere\n(dk) Venligst prov igen senere\n(pl) Prosze sprobowac pozniej\n(pt) Por favor volte mais tarde\n(ru) \u041f\u043e\u043f\u0440\u043e\u0431\u0443\u0439\u0442\u0435 \u0435\u0449\u0435 \u0440\u0430\u0437 \u043f\u043e\u0437\u0436\u0435\n(ua) \u0421\u043f\u0440\u043e\u0431\u0443\u0439\u0442\u0435 \u0449\u0435 \u0440\u0430\u0437 \u043f\u0456\u0437\u043d\u0456\u0448\u0435\n(it) Per favore riprova pi\u00f9 tardi\n(cs) Vra\u0165te se pros\u00edm pozd\u011bji\n</pre>\n</div>\n        <div class=\"name\"></div>\n    </div>\n</body>\n</html>\n                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                ",
+    "body_base64": false,
+    "headers": [
+      [
+        "date",
+        "Thu, 03 Dec 2026 10:14:42 GMT"
+      ],
+      [
+        "content-type",
+        "text/html"
+      ],
+      [
+        "server",
+        "Kestrel"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains; preload"
+      ],
+      [
+        "x-author",
+        "NICE HYPE (RJ)"
+      ],
+      [
+        "x-proxyversion",
+        "0.8.5"
+      ],
+      [
+        "x-cache",
+        "Miss"
+      ],
+      [
+        "x-handler-apgw-05-12",
+        "APPGW-Public"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ]
+    ],
+    "status": 500
+  }
+}
