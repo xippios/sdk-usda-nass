@@ -1,7 +1,7 @@
 {
   "param": "columns",
   "endpoint": "https://quickstats.nass.usda.gov/param_define",
-  "fetched": "2026-12-03T12:28:31Z",
+  "fetched": "2026-12-03T13:12:10Z",
   "records": [
     {
       "column": "source_desc",
