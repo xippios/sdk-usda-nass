@@ -89,11 +89,14 @@ does with it and cites a note by its heading.
   checked, a `year__GE` still takes a whole year, and a second key on its column is still
   refused.
 - `validate_filters` refuses before a request two keys on one column, whatever their
-  operators, those on `year` only where `get_data` does not split, since Quick Stats keeps
-  one of two bounds on `year` and on `week_ending` ("One bound on year a query", "Two
-  bounds on week_ending"); a `year`, bare or with a comparison, that is no whole year, since
-  Quick Stats answers `year=20x2` with the page of an outage ("A malformed year: HTTP
-  500"); and a key with `__` and no operator after it.
+  operators, those on `year` only where `get_data` does not split, as the README's
+  `## Scope` says (https://github.com/xippios/sdk-usda-nass/issues/45): the recordings show
+  Quick Stats keeping one of two bounds on `year` and on `week_ending` ("One bound on year a
+  query", "Two bounds on week_ending"), and every other pair, such as two bounds on
+  `load_time` or `__LIKE` with `__NOT_LIKE`, is refused by the package's rule alone. It
+  refuses a `year`, bare or with a comparison, that is no whole year, since Quick Stats
+  answers `year=20x2` with the page of an outage ("A malformed year: HTTP 500"), and a key
+  with `__` and no operator after it.
 - `list_param_values` refuses a `param` that `columns.json` lacks before a request, naming
   the closest columns. No refusal and no tool's text names a file under `docs/`, which the
   wheel does not hold: a refusal of an unknown column names `list_columns` and its tool.
