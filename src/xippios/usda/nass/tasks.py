@@ -270,12 +270,13 @@ async def count_data_async(filters: Filters) -> Result[int]:
             so ``{"commodity_desc": "CORN", "year__GE": 2012, "state_alpha": "VA"}``
             counts corn records for Virginia from 2012 on. One column takes one filter:
             two, such as ``year__GE`` with ``year__LE``, raise ``InvalidRequestError``
-            before anything is sent, since Quick Stats keeps one of two bounds on ``year``
-            and on ``week_ending`` and would count another range; ``get_data`` with
-            ``split_by_year`` fetches a range of years year by year, or count each year
-            with ``year`` alone. ``year``, bare or with ``__LE``, ``__LT``, ``__GT``,
-            ``__GE`` or ``__NE``, takes a whole year, ``2012`` or ``"2012"``, and another
-            value raises ``InvalidRequestError`` before anything is sent.
+            before anything is sent; ``get_data`` with ``split_by_year`` fetches a range of
+            years year by year, or count each year with ``year`` alone. Quick Stats keeps
+            one of two bounds on ``year`` and on ``week_ending`` and would count another
+            range, and every other pair is refused by the package's rule alone. ``year``,
+            bare or with ``__LE``, ``__LT``, ``__GT``, ``__GE`` or ``__NE``, takes a whole
+            year, ``2012`` or ``"2012"``, and another value raises ``InvalidRequestError``
+            before anything is sent.
     """
     checked = validate_filters(filters)
     answer = await api.get_counts(checked)
@@ -478,10 +479,11 @@ async def get_data_async(
             ``{"commodity_desc": "CORN", "statisticcat_desc": "AREA PLANTED",
             "agg_level_desc": "STATE", "state_alpha": "VA", "year": 2012}``. Two filters on
             one column raise ``InvalidRequestError`` before anything is sent, as for
-            ``count_data``, since Quick Stats keeps one of two bounds on ``year`` and on
-            ``week_ending``; those on ``year`` only without ``split_by_year``, which reads
-            them itself, so a two-sided year range is served only by ``split_by_year``. A
-            ``year`` that is no whole year raises it too.
+            ``count_data``, those on ``year`` only without ``split_by_year``, which reads
+            them itself, so a two-sided year range is served only by ``split_by_year``.
+            Quick Stats keeps one of two bounds on ``year`` and on ``week_ending``, and
+            every other pair is refused by the package's rule alone. A ``year`` that is no
+            whole year raises it too.
         split_by_year: ``True`` fetches the years one at a time where one call cannot serve
             them, splitting one call into at most 20 years in Python and over HTTP and 11
             by default on the MCP server, whose ``--split-years`` sets 1 to 20. The filters

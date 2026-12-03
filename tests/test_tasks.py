@@ -50,7 +50,7 @@ from xippios.usda.nass._client import BASE_URL, client, config
 from xippios.usda.nass.errors import MCP_SPLIT_YEARS, SPLIT_CEILING, QueryTooLarge
 from xippios.usda.nass.mcp import run, server
 from xippios.usda.nass.models import ApiGetResponse, GetCountsResponse, QuickStatsRecord
-from xippios.usda.nass.params import PACKAGE, PACKAGED_PARAMS, columns
+from xippios.usda.nass.params import PACKAGE, PACKAGED_PARAMS, columns, validate_filters
 
 NO_MATCH = (
     "no Quick Stats record matches the filters of GET /api/api_GET/ (upstream: bad request "
@@ -1472,23 +1472,107 @@ async def test_the_package_serves_its_four_tasks_and_no_slice_of_them() -> None:
     assert set(models.__all__) == {*records, "Filters", "GLOSSARY_TITLE", "VALUE_CODES"}
 
 
+ISSUE = "https://github.com/xippios/sdk-usda-nass/issues/"
+"""The package's public issues, which a documented choice a caller cannot make cites."""
+
+
+def _scope() -> tuple[list[str], str]:
+    """The bullets of the README's ``## Scope``, each on one line, and the text beside them."""
+    readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+    assert "\n## Scope\n" in readme
+    scope = readme.split("\n## Scope\n", 1)[1].split("\n## ", 1)[0]
+    blocks = scope.strip().split("\n\n")
+    (listed,) = [block for block in blocks if block.startswith("- ")]
+    bullets = [" ".join(item.split()) for item in f"\n{listed}".split("\n- ")[1:]]
+    beside = " ".join(" ".join(block for block in blocks if block is not listed).split())
+    return bullets, beside
+
+
 def test_the_readme_scope_names_what_no_caller_reaches() -> None:
     """The README's ``## Scope`` names the three operations of Quick Stats and each
     documented choice that a caller cannot make in a bullet of its own with its public
     issue (https://github.com/xippios/sdk-faostat/issues/58, part 2): ``format`` and
-    ``callback`` of ``api_GET``, and the Data Set Download files that the documentation
-    names past 50,000 records. A query of a task that left stays one ``get_data`` call."""
-    readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
-    assert "\n## Scope\n" in readme
-    scope = readme.split("\n## Scope\n", 1)[1].split("\n## ", 1)[0]
+    ``callback`` of ``api_GET``, the Data Set Download files that the documentation
+    names past 50,000 records, and a second filter on one column. A query of a task that
+    left stays one ``get_data`` call."""
+    bullets, beside = _scope()
+    text = " ".join([beside, *bullets])
     for operation in ("`api_GET`", "`get_counts`", "`get_param_values`"):
-        assert operation in scope, operation
-    bullets = [" ".join(item.split()) for item in scope.split("\n- ")[1:]]
-    issue = "https://github.com/xippios/sdk-usda-nass/issues/"
-    for names, number in ((("`format`", "`callback`"), 65), (("Data Set Download",), 66)):
+        assert operation in text, operation
+    choices = (
+        (("`format`", "`callback`"), 65),
+        (("Data Set Download",), 66),
+        (("second filter on one column",), 45),
+    )
+    for names, number in choices:
         (bullet,) = [item for item in bullets if all(name in item for name in names)]
-        assert f"{issue}{number})" in bullet, names
-    assert "one `get_data` call with the same filters" in " ".join(scope.split())
+        assert bullet.removesuffix(".").endswith(f"({ISSUE}{number})"), names
+    assert "one `get_data` call with the same filters" in beside
+
+
+def test_the_scope_and_validate_filters_say_which_pairs_were_recorded() -> None:
+    """The refusal of two filters on one column stands in the Scope's list with its public
+    issue, and the docstring of ``validate_filters`` says the same: the recordings show
+    Quick Stats keeping one of two bounds on ``year`` and on ``week_ending``, and the other
+    pairs, two bounds on ``load_time`` or ``__LIKE`` with ``__NOT_LIKE`` say, are refused
+    by the package's rule alone (https://github.com/xippios/sdk-usda-nass/issues/135,
+    https://github.com/xippios/sdk-usda-nass/pull/131, the range check's finding 3). The
+    text beside the list no longer carries the rule."""
+    bullets, beside = _scope()
+    (bullet,) = [item for item in bullets if "second filter on one column" in item]
+    docstring = " ".join((validate_filters.__doc__ or "").replace("``", "`").split())
+    for name, text in (("README.md", bullet), ("validate_filters", docstring)):
+        for words in (
+            f"{ISSUE}45",
+            "`docs/upstream/OBSERVED.md`",
+            '"One bound on year a query"',
+            '"Two bounds on week_ending"',
+            "`year`",
+            "`week_ending`",
+            "`load_time`",
+            "`__LIKE` with `__NOT_LIKE`",
+            "the package's rule alone",
+        ):
+            assert words in text, (name, words)
+    assert "one column" not in beside
+    assert "own rule" not in beside
+
+
+def test_no_text_gives_the_two_recorded_columns_as_the_reason_for_every_pair() -> None:
+    """A sentence of the package that says that Quick Stats keeps one of two bounds, on
+    ``year`` and on ``week_ending``, beside the rule of one filter a column, says that the
+    rule is the package's own for every other pair, and no sentence says that no other pair
+    was sent, since ``state_alpha`` was sent twice under one key ("A column given twice";
+    https://github.com/xippios/sdk-usda-nass/pull/137, findings 1 and 2). The README,
+    ``CLAUDE.md``, ``docs/``, the fragments and the modules' texts are read, a module's
+    string constants, the refusals' texts and the docstrings that the tools give among them,
+    a sentence at a full stop before a capital."""
+    root = Path(__file__).resolve().parents[1]
+    documents = [
+        root / "README.md",
+        root / "CLAUDE.md",
+        *sorted((root / "docs").rglob("*.md")),
+        *sorted((root / "changelog").glob("*.md")),
+    ]
+    texts = [(path, path.read_text(encoding="utf-8")) for path in documents]
+    for path in sorted((root / "src").rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        texts += [
+            (path, node.value)
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        ]
+    stale = []
+    for path, written in texts:
+        text = " ".join(written.replace("`", "").split())
+        for sentence in re.split(r"(?<=\.) (?=[A-Z])", text):
+            said = sentence.lower()
+            own = "rule alone" in said or "rule of its own" in said
+            if "no other pair was sent" in said or (
+                "one of two" in said and "one column" in said and not own
+            ):
+                stale.append(f"{path.relative_to(root)}: {sentence[:120]}")
+    assert stale == []
 
 
 def test_the_count_task_is_count_data_with_no_alias() -> None:
@@ -2929,12 +3013,14 @@ def test_the_printed_fields_say_what_the_recorded_code_means() -> None:
 # --- One filter a column and a whole year (https://github.com/xippios/sdk-usda-nass/issues/45) ---
 
 ONE_OF_TWO = (
-    "Quick Stats keeps one of two bounds on year and one of two on week_ending, so the "
-    "package sends no two filters on one column."
+    "Quick Stats keeps one of two bounds on year and one of two on week_ending, and the "
+    "package, by a rule of its own, sends no two filters on one column."
 )
 """Why two filters on one column are refused: what the recordings show of ``year`` and of
 ``week_ending`` (``docs/upstream/OBSERVED.md``, "One bound on year a query" and "Two bounds
-on week_ending"), and no more, since no other pair was sent."""
+on week_ending"), and on every other column the package's rule alone, since no two different
+keys on one column were sent but those on ``year`` and ``week_ending``, and the one column
+given twice, ``state_alpha``, was given under one key ("A column given twice")."""
 A_RANGE_OF_YEARS = (
     "For a range of years, call get_data with split_by_year=True (over MCP, the tool "
     "usda_nass_get_data), or make one call for each year with year alone."

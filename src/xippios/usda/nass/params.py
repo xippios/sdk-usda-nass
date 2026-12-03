@@ -145,12 +145,14 @@ _COMPARISONS = frozenset({"", "LE", "LT", "GT", "GE", "NE"})
 pattern of ``__LIKE`` or ``__NOT_LIKE`` is no year and goes unchecked."""
 
 _ONE_OF_TWO = (
-    "Quick Stats keeps one of two bounds on year and one of two on week_ending, so the "
-    "package sends no two filters on one column."
+    "Quick Stats keeps one of two bounds on year and one of two on week_ending, and the "
+    "package, by a rule of its own, sends no two filters on one column."
 )
-"""Why two filters on one column are refused, in what the recordings show and no more
-(``docs/upstream/OBSERVED.md``, "One bound on year a query" and "Two bounds on
-week_ending"): no other pair was sent."""
+"""Why two filters on one column are refused: what the recordings show of ``year`` and of
+``week_ending`` (``docs/upstream/OBSERVED.md``, "One bound on year a query" and "Two bounds
+on week_ending"), and on every other column the package's rule alone, since no two different
+keys on one column were sent but those on ``year`` and ``week_ending``, and the one column
+given twice, ``state_alpha``, was given under one key ("A column given twice")."""
 
 _A_RANGE_OF_YEARS = (
     "For a range of years, call get_data with split_by_year=True (over MCP, the tool "
@@ -176,9 +178,12 @@ def _check_one_a_column(filters: Filters, *, split_by_year: bool) -> None:
 
     Quick Stats keeps one of two bounds on ``year`` and on ``week_ending``
     (``docs/upstream/OBSERVED.md``, "One bound on year a query" and "Two bounds on
-    week_ending"), so it answers for another range than the one asked for. No other pair was
-    sent, and a pair on another column is refused alike, whatever its operators, since an
-    answer that cannot be told from a true one is the one this check keeps from the caller.
+    week_ending"), so it answers for another range than the one asked for. No two different
+    keys on one column were sent but those on ``year`` and ``week_ending``, and the one column
+    given twice, ``state_alpha``, was given under one key ("Two bounds on week_ending", "A
+    column given twice"). A pair on another column is refused alike, whatever its operators,
+    by the package's rule alone, since an answer that cannot be told from a true one is the
+    one this check keeps from the caller.
     ``split_by_year`` leaves the filters on ``year`` to ``get_data``'s split, which reads its
     three forms itself.
     """
@@ -226,8 +231,12 @@ def validate_filters(filters: Filters, *, split_by_year: bool = False) -> dict[s
     (``docs/upstream/OBSERVED.md``, "An unknown column is ignored", "An unknown value counts
     0", "One bound on year a query", "Two bounds on week_ending" and "A malformed year: HTTP
     500"). A key is ``<column>`` or ``<column>__<OPERATOR>``, and one column takes one key,
-    a rule of the package's own: the recordings back it on ``year`` and ``week_ending``
-    alone, and no two keys on a third column were sent.
+    which the README's ``## Scope`` names among the documented choices that a caller cannot
+    make (https://github.com/xippios/sdk-usda-nass/issues/45): the recordings show Quick
+    Stats mishandling a pair on ``year`` and on ``week_ending`` alone, as above, and the
+    other pairs, such as two bounds on ``load_time`` or ``__LIKE`` with ``__NOT_LIKE`` on
+    ``short_desc``, are refused by the package's rule alone, since no recording shows what
+    Quick Stats does with them.
     The value of a bare key that names a packaged parameter (``PACKAGED_PARAMS``) must be in
     its packaged list, compared without regard to case as Quick Stats compares it, and the
     value of ``year``, bare or with a comparison, must be a whole year; a key with another
