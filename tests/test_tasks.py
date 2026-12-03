@@ -358,6 +358,90 @@ def test_operator_keys_of_packaged_parameters_are_sent_as_given(
     assert (sent["state_alpha__LIKE"], sent["sector_desc__NE"]) == ("X", "NOT A SECTOR")
 
 
+# --- commodity_desc, the tenth packaged list ---
+# https://github.com/xippios/sdk-usda-nass/issues/49
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("task", ["count_data", "get_data"])
+async def test_a_misspelled_commodity_is_refused_with_the_commodity_named_and_nothing_sent(
+    respx_mock: respx.MockRouter, task: str
+) -> None:
+    """``commodity_desc`` is checked against its packaged list as the nine lists before it
+    are, so ``CORNN`` is refused with core's ``UnknownCode``, ``CORN`` the closest value,
+    where it was sent as given, and Quick Stats counts no records for a value it does not
+    know (``docs/upstream/OBSERVED.md``, "An unknown value counts 0"). A Python caller gets
+    the error, an agent its text and an HTTP caller status 422 with it, and none of them
+    sends a request: no route is mounted. The filters are inputs of the test, not answers
+    from Quick Stats."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from xippios.usda.nass.http import router
+
+    arguments = {"filters": {"commodity_desc": "CORNN", "state_alpha": "IA"}}
+    with pytest.raises(UnknownCode) as info:
+        getattr(tasks, task)(**arguments)
+    fetched = fetched_as_written("commodity_desc")
+    refusal = str(info.value)
+    assert refusal.startswith(
+        f"'CORNN' is not a commodity_desc in the packaged commodity_desc list (fetched "
+        f"{fetched:%Y-%m-%d}). Nothing was sent. Did you mean CORN"
+    )
+    assert refusal.endswith("If upstream added it since, the packaged list is out of date.")
+    assert (info.value.param, info.value.value, info.value.list_name) == (
+        "commodity_desc", "CORNN", "commodity_desc",
+    )  # fmt: skip
+    assert info.value.closest[0][0] == "CORN"
+    assert info.value.fetched == fetched
+    text = await mcp_call_text(server, f"usda_nass_{task}", arguments)
+    assert text == f"error: UnknownCode: {refusal}"
+    app = FastAPI()
+    app.include_router(router)
+    refused = TestClient(app).post(f"/usda-nass/{task}", json=arguments)
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == refusal
+    assert not respx_mock.calls
+
+
+def test_a_commodity_with_an_operator_is_sent_unchecked(
+    replay_fixture: Callable[[str, str], respx.Route],
+) -> None:
+    """A key with an operator is checked as a key only, so a commodity newer than the
+    packaged list can still be asked for, as ``commodity_desc__LIKE``, and is sent as
+    given."""
+    # get_counts/no_match, a count of 0 recorded for year=1800, answers the query: the test
+    # asserts only what was sent (conventions §10, kind 3).
+    route = replay_fixture("get_counts", "no_match")
+    tasks.count_data({"commodity_desc__LIKE": "CORNN"})
+    assert route.call_count == 1
+    assert sent_query(route)["commodity_desc__LIKE"] == "CORNN"
+
+
+@pytest.mark.anyio
+async def test_the_text_of_filters_names_the_way_to_a_commodity_newer_than_the_list() -> None:
+    """An agent reads in the text of ``filters`` that ``commodity_desc`` is checked and how a
+    commodity newer than the packaged list is sent, with an operator, and a reader of the
+    README the same. Each says what holds and no more: the value of a packaged parameter
+    given with an operator is not checked against its list, while its key still is, and
+    ``year__GE`` takes a whole year, as ``validate_filters`` says
+    (https://github.com/xippios/sdk-usda-nass/pull/121, finding 1)."""
+    tools = {tool.name: tool for tool in await server.list_tools()}
+    texts = {
+        name: " ".join(tools[name].input_schema["properties"]["filters"]["description"].split())
+        for name in ("usda_nass_count_data", "usda_nass_get_data")
+    }
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    texts["README.md"] = " ".join(readme.split())
+    for name, text in texts.items():
+        assert "commodity_desc``" in text or "`commodity_desc`" in text, name
+        assert "commodity_desc__LIKE" in text, name
+        assert "given with an operator" in text, name
+        assert "is not checked against its list" in text, name
+        assert "sent unchecked" not in text, name
+        assert "checked as a key only" not in text, name
+
+
 SMALL_FILTERS: dict[str, str | int] = {
     "commodity_desc": "CORN",
     "year": 2012,
@@ -557,7 +641,7 @@ name, as ``docs/upstream/param_define.md`` defines them."""
 
 def test_each_code_field_declares_the_label_beside_it() -> None:
     """A record's code field names its codes by ``NamedBy``, here the field of the same
-    record in which Quick Stats sends the name, since the nine packaged lists hold values
+    record in which Quick Stats sends the name, since the ten packaged lists hold values
     that are their own names (conventions §4; sdk-core ADR-0067, decision 6). A code that
     no field names, ``congr_district_code``, ``begin_code`` and ``end_code``, and the ZIP
     code carry none."""
@@ -627,27 +711,35 @@ async def test_get_param_values_replays_the_documented_example(
     assert not hasattr(api, "ParamValues"), "core's Answer replaces the package's own pair"
 
 
+TEXAS: dict[str, str | int] = {"state_alpha": "TX"}
+"""The filters of ``get_param_values/county_name_tx``, beside ``param`` ``county_name``: the
+list fetched live that the tests of one read, since ``commodity_desc`` is packaged."""
+
+
 def test_list_param_values_goes_live_for_an_unpackaged_parameter(
     replay_fixture: Callable[[str, str], respx.Route],
 ) -> None:
-    assert "commodity_desc" not in PACKAGED_PARAMS
-    route = replay_fixture("get_param_values", "commodity_desc")
+    """``county_name``, a column without a packaged list, is asked of Quick Stats without
+    filters too, and the answer carries the time it arrived."""
+    assert "county_name" not in PACKAGED_PARAMS
+    # get_param_values/county_name_tx, recorded with state_alpha=TX beside param, answers
+    # the lookup without filters: the test asserts only what was sent and the envelope,
+    # not what Quick Stats lists for it (conventions §10, kind 3).
+    route = replay_fixture("get_param_values", "county_name_tx")
     before = datetime.now(UTC)
-    result = tasks.list_param_values("commodity_desc")
+    result = tasks.list_param_values("county_name")
     after = datetime.now(UTC)
-    assert route.called
-    assert sent_query(route)["param"] == "commodity_desc"
+    assert route.call_count == 1
+    assert sent_query(route) == {"param": "county_name", "key": REDACTED}
     assert result.meta.endpoint == "get_param_values"
-    assert result.meta.request == {"param": "commodity_desc"}
+    assert result.meta.request == {"param": "county_name"}
     assert_time_between(result.meta.retrieved_at, before, after)
-    assert {"CORN", "SOYBEANS"} <= set(result.data)
-    assert len(result.data) > 200
 
 
-def stored_at(param: str) -> datetime:
+def stored_at(param: str, filters: dict[str, str | int] | None = None) -> datetime:
     """When the client's cache stored the ``get_param_values`` answer for ``param``."""
     assert config.cache is not None
-    url = httpx.URL(f"{BASE_URL}/get_param_values/", params={"param": param})
+    url = httpx.URL(f"{BASE_URL}/get_param_values/", params={"param": param, **(filters or {})})
     entry = config.cache.get(cache_key("GET", url))
     assert entry is not None
     return datetime.fromtimestamp(entry.stored_at, UTC)
@@ -666,15 +758,15 @@ def test_a_list_fetched_live_is_cached_and_carries_its_stored_time(
     """
     assert isinstance(config.cache, MemoryCache)
     assert config.cache.lifetimes == LIFETIMES
-    route = replay_fixture("get_param_values", "commodity_desc")
+    route = replay_fixture("get_param_values", "county_name_tx")
     before = datetime.now(UTC)
-    first = tasks.list_param_values("commodity_desc")
+    first = tasks.list_param_values("county_name", filters=TEXAS)
     after = datetime.now(UTC)
-    second = tasks.list_param_values("commodity_desc")
+    second = tasks.list_param_values("county_name", filters=TEXAS)
     assert route.call_count == 1
     assert second.data == first.data
-    assert len(second.data) > 200
-    stored = stored_at("commodity_desc")
+    assert len(second.data) == 256
+    stored = stored_at("county_name", TEXAS)
     assert second.meta.retrieved_at == stored == first.meta.retrieved_at
     assert_time_between(stored, before, after)
     assert second.meta == first.meta
@@ -684,21 +776,21 @@ def test_a_list_fetched_live_is_cached_and_carries_its_stored_time(
 def test_a_live_list_that_does_not_parse_is_not_cached(
     respx_mock: respx.MockRouter, fixtures_dir: Path
 ) -> None:
-    """NOT RECORDED: the recorded ``commodity_desc`` answer, changed in memory so that
+    """NOT RECORDED: the recorded ``county_name_tx`` answer, changed in memory so that
     the parameter's list is a text, a form upstream was not seen to send (conventions
     §10, kind 4). The lookup raises ``ValidationError`` and the cache keeps nothing, so the
     next lookup asks upstream again rather than answering the failure for a day: core's
     cache stores an answer only once ``get_answer`` parsed it
     (https://github.com/xippios/sdk-core/issues/122)."""
-    recorded = load_fixture(fixtures_dir / "get_param_values" / "commodity_desc.json")
+    recorded = load_fixture(fixtures_dir / "get_param_values" / "county_name_tx.json")
     body = json.loads(recorded.response.body)
-    body["commodity_desc"] = "CORN"
+    body["county_name"] = "HARRIS"
     route = respx_mock.get(f"{BASE_URL}/get_param_values/").mock(
         return_value=httpx.Response(recorded.response.status, json=body)
     )
     for _ in range(2):
         with pytest.raises(ValidationError, match="get_param_values"):
-            tasks.list_param_values("commodity_desc")
+            tasks.list_param_values("county_name", filters=TEXAS)
     assert route.call_count == 2
     assert isinstance(config.cache, MemoryCache)
     assert len(config.cache) == 0
@@ -804,12 +896,13 @@ async def test_list_param_values_over_mcp_is_whole_past_the_default_cap(
 async def test_list_param_values_over_mcp_is_whole_for_a_live_list(
     replay_fixture: Callable[[str, str], respx.Route],
 ) -> None:
-    """A list fetched live, ``commodity_desc``, past the default cap too, is whole."""
-    route = replay_fixture("get_param_values", "commodity_desc")
-    payload = await mcp_call(server, "usda_nass_list_param_values", {"param": "commodity_desc"})
+    """A list fetched live, the counties of Texas, past the default cap too, is whole."""
+    route = replay_fixture("get_param_values", "county_name_tx")
+    arguments = {"param": "county_name", "filters": TEXAS}
+    payload = await mcp_call(server, "usda_nass_list_param_values", arguments)
     assert route.called
-    assert len(payload["data"]) > 200
-    assert "CORN" in payload["data"]
+    assert len(payload["data"]) == 256
+    assert "HARRIS" in payload["data"]
     assert "note" not in payload
 
 
@@ -830,12 +923,11 @@ async def test_list_param_values_over_mcp_continues_by_offset_without_a_request(
     }
     assert "offset" not in tools["usda_nass_get_data"].input_schema["properties"]
     assert tasks.MCP_CAPS["list_param_values"].paged
-    route = replay_fixture("get_param_values", "commodity_desc")
-    whole = await mcp_call(server, "usda_nass_list_param_values", {"param": "commodity_desc"})
-    rest = await mcp_call(
-        server, "usda_nass_list_param_values", {"param": "commodity_desc", "offset": 400}
-    )
-    assert rest["data"] == whole["data"][400:]
+    route = replay_fixture("get_param_values", "county_name_tx")
+    arguments: dict[str, object] = {"param": "county_name", "filters": TEXAS}
+    whole = await mcp_call(server, "usda_nass_list_param_values", arguments)
+    rest = await mcp_call(server, "usda_nass_list_param_values", {**arguments, "offset": 200})
+    assert rest["data"] == whole["data"][200:]
     assert route.call_count == 1, "the continuation is answered from the cache"
     domains = [
         record["domain_desc"] for record in PackagedList.load(PACKAGE, "domain_desc").records
@@ -851,30 +943,30 @@ async def test_list_param_values_over_mcp_continues_by_offset_without_a_request(
 async def test_a_cut_list_answer_names_its_offset_and_the_calls_after_it_return_the_rest(
     replay_fixture: Callable[[str, str], respx.Route], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The recorded ``commodity_desc`` list, 467 values, through the package's paged cap
-    with its rows lowered to 200 for this test alone, since no recorded list passes the
-    cap's 1,000: the first call returns 200 values and a note that names the ``offset`` to
-    continue with, and the calls that follow return the rest, the client's cache answering
-    them (https://github.com/xippios/sdk-usda-nass/issues/55)."""
+    """The recorded counties of Texas, 256 values, through the package's paged cap with its
+    rows lowered to 100 for this test alone, since no recorded list passes the cap's 1,000:
+    the first call returns 100 values and a note that names the ``offset`` to continue with,
+    and the calls that follow return the rest, the client's cache answering them
+    (https://github.com/xippios/sdk-usda-nass/issues/55)."""
     from xippios.core import ResultCap
     from xippios.core.mcp import ToolSet, build_server
 
     own = tasks.MCP_CAPS["list_param_values"]
-    lowered = ResultCap(max_rows=200, note=own.note, paged=own.paged)
+    lowered = ResultCap(max_rows=100, note=own.note, paged=own.paged)
     monkeypatch.setattr(tasks, "MCP_CAPS", {"list_param_values": lowered})
     hosted = build_server(ToolSet.from_tasks("usda-nass", tasks))
-    route = replay_fixture("get_param_values", "commodity_desc")
-    whole = tasks.list_param_values("commodity_desc").data
-    assert len(whole) == 467
+    route = replay_fixture("get_param_values", "county_name_tx")
+    whole = tasks.list_param_values("county_name", filters=TEXAS).data
+    assert len(whole) == 256
     pages = []
-    for offset in (0, 200, 400):
-        arguments: dict[str, object] = {"param": "commodity_desc", "offset": offset}
+    for offset in (0, 100, 200):
+        arguments: dict[str, object] = {"param": "county_name", "filters": TEXAS, "offset": offset}
         pages.append(await mcp_call(hosted, "usda_nass_list_param_values", arguments))
-    assert [len(page["data"]) for page in pages] == [200, 200, 67]
+    assert [len(page["data"]) for page in pages] == [100, 100, 56]
     assert [value for page in pages for value in page["data"]] == whole
     assert "narrow the list with filters" in pages[0]["note"]
-    assert "offset=200" in pages[0]["note"]
-    assert "offset=400" in pages[1]["note"]
+    assert "offset=100" in pages[0]["note"]
+    assert "offset=200" in pages[1]["note"]
     assert "offset=" not in pages[2].get("note", "")
     assert route.call_count == 1
 
@@ -1084,7 +1176,7 @@ async def test_list_columns_over_mcp_and_http_answers_the_39_columns(
 
 def test_the_column_table_is_a_packaged_list_beside_the_parameter_lists() -> None:
     """``PACKAGED_LISTS`` names every list that the package ships, the column table and the
-    nine lists of a parameter's values, and the table is read with core's ``PackagedList``
+    ten lists of a parameter's values, and the table is read with core's ``PackagedList``
     alone: the CSV reader that the package had carried for its one CSV file is gone
     (https://github.com/xippios/sdk-core/issues/473)."""
     from xippios.usda.nass import params
@@ -1143,9 +1235,11 @@ async def test_the_text_of_filters_says_how_an_integer_for_a_packaged_list_is_re
     assert "an integer for one raises ``InvalidRequestError``" in text
 
 
-def test_the_package_ships_the_nine_lists_and_the_column_table() -> None:
-    """``reference/`` holds a file for each of the nine parameters that upstream lists by
-    ``get_param_values``, ``columns.json`` and its README, and no list of the package's own
+def test_the_package_ships_the_ten_lists_and_the_column_table() -> None:
+    """``reference/`` holds a file for each of the ten parameters that upstream lists by
+    ``get_param_values``, ``commodity_desc`` the tenth
+    (https://github.com/xippios/sdk-usda-nass/issues/49), ``columns.json`` and its README,
+    and no list of the package's own
     (https://github.com/xippios/sdk-core/issues/474): the progress stages and condition
     categories, which it derived from one year of data, left in 0.4.0, and the packaged
     ``unit_desc`` holds their values, among them the four named here."""
@@ -1154,6 +1248,10 @@ def test_the_package_ships_the_nine_lists_and_the_column_table() -> None:
     from xippios.usda.nass import params
 
     shipped = sorted(entry.name for entry in files(PACKAGE).joinpath("reference").iterdir())
+    assert PACKAGED_PARAMS == (
+        "source_desc", "sector_desc", "group_desc", "commodity_desc", "agg_level_desc",
+        "freq_desc", "state_alpha", "statisticcat_desc", "unit_desc", "domain_desc",
+    )  # fmt: skip
     lists = [f"{param}.json" for param in PACKAGED_PARAMS]
     assert shipped == sorted(["README.md", "columns.json", *lists])
     assert not hasattr(params, "DERIVED_LISTS")
@@ -1167,6 +1265,7 @@ def test_packaged_answers_hold_known_values(respx_mock: respx.MockRouter) -> Non
     assert "AREA PLANTED" in tasks.list_param_values("statisticcat_desc").data
     assert {"ACRES", "$ / BU"} <= set(tasks.list_param_values("unit_desc").data)
     assert "TOTAL" in tasks.list_param_values("domain_desc").data
+    assert {"CORN", "CATTLE"} <= set(tasks.list_param_values("commodity_desc").data)
     assert not respx_mock.calls
 
 

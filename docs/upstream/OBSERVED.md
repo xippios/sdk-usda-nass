@@ -221,16 +221,15 @@ Probe: 2026-10-22, `api_GET`; samples
 
 ### The lists' lengths
 
-Of the nine packaged parameter lists `domain_desc` is the longest, 616 values in 22,194
-bytes of compact JSON, then `unit_desc` with 373 and `statisticcat_desc` with 278, and the
-other six hold fewer than 60. A list fetched live runs past 200 too: `commodity_desc` holds
-467 values, an answer of 6,792 bytes.
+Of the ten packaged parameter lists `domain_desc` is the longest, 616 values in 22,194
+bytes of compact JSON, then `commodity_desc` with 467 values in 6,773 bytes, `unit_desc` with
+373 and `statisticcat_desc` with 278, and the other six hold fewer than 60.
 
-Probe: 2026-10-28, `get_param_values`; samples
+Probe: 2026-12-03, `get_param_values`; samples
 `src/xippios/usda/nass/reference/domain_desc.json`,
-`src/xippios/usda/nass/reference/unit_desc.json`,
-`src/xippios/usda/nass/reference/statisticcat_desc.json` and
-`tests/fixtures/get_param_values/commodity_desc.json`.
+`src/xippios/usda/nass/reference/commodity_desc.json`,
+`src/xippios/usda/nass/reference/unit_desc.json` and
+`src/xippios/usda/nass/reference/statisticcat_desc.json`.
 
 ### A list can take more than a minute
 

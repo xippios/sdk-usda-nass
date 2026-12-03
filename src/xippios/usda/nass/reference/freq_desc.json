@@ -1,7 +1,7 @@
 {
   "param": "freq_desc",
   "endpoint": "get_param_values",
-  "fetched": "2026-10-28T21:38:10Z",
+  "fetched": "2026-12-03T11:58:14Z",
   "records": [
     {
       "freq_desc": "ANNUAL"

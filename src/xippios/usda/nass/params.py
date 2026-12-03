@@ -1,7 +1,8 @@
 """Packaged Quick Stats parameter lists and column definitions (conventions §3).
 
-Nine parameter lists ship inside the package so the common lookups need no network
-call and ``validate_filters`` refuses a value they lack before one, and the column table
+Ten parameter lists ship inside the package so the common lookups need no network
+call and ``validate_filters`` refuses a value they lack before one, a misspelled
+``commodity_desc`` among them, and the column table
 from ``docs/upstream/param_define.md`` ships beside them as the list ``columns``, against
 which ``check_column`` and ``validate_filters`` check a name. Files are produced by
 ``scripts/refresh_reference.py`` (``/refresh-reference-data``), never by hand, and a list
@@ -38,6 +39,7 @@ PACKAGED_PARAMS: tuple[str, ...] = (
     "source_desc",
     "sector_desc",
     "group_desc",
+    "commodity_desc",
     "agg_level_desc",
     "freq_desc",
     "state_alpha",
@@ -45,7 +47,11 @@ PACKAGED_PARAMS: tuple[str, ...] = (
     "unit_desc",
     "domain_desc",
 )
-"""Parameters whose value lists ship inside the package."""
+"""Parameters whose value lists ship inside the package.
+
+``commodity_desc``, the tenth, stands after ``group_desc``, as in the column table, and is
+packaged so that its check costs no request and the nightly run reports
+a commodity new upstream (https://github.com/xippios/sdk-usda-nass/issues/49)."""
 
 COLUMNS = "columns"
 """The list of the columns themselves, the table of ``docs/upstream/param_define.md``."""
@@ -218,8 +224,10 @@ def validate_filters(filters: Filters, *, split_by_year: bool = False) -> dict[s
     The value of a bare key that names a packaged parameter (``PACKAGED_PARAMS``) must be in
     its packaged list, compared without regard to case as Quick Stats compares it, and the
     value of ``year``, bare or with a comparison, must be a whole year; a key with another
-    operator is checked as a key only. Every value is sent as given. The keys are checked
-    first, then the columns, then the values, each in the caller's order.
+    operator is checked as a key only, which is the way to a value newer than its packaged
+    list, ``commodity_desc__LIKE`` for a new commodity say. Every value is sent as given.
+    The keys are checked first, then the columns, then the values, each in the caller's
+    order.
 
     Args:
         filters: The query parameters as the caller gave them.
