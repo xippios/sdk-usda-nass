@@ -1,14 +1,20 @@
-"""Live smoke tests, one per task, and the nightly comparison of the packaged lists.
+"""Live smoke tests, one per task, the real paths of a query, and the nightly comparison of the
+packaged lists.
 
 Skipped unless XIPPIOS_LIVE_TESTS=1 (conventions §10); ``/add-endpoint`` adds the smoke
 tests. Core's ``test_packaged_list_is_current`` runs once for each entry of ``LIVE_LISTS``,
-the nine packaged parameter lists, by the star import below (sdk-core ADR-0055). The run
-sends 13 requests: one for each of the nine lists, the count of ``count_data``, the count and
-the data of ``get_data``, the list of ``list_param_values``, and none for ``list_columns``,
-which answers from the package. They stand in the line that core's plugin prints at its end,
-``requests sent by the live run``, with each host and its count.
+the ten packaged parameter lists, by the star import below (sdk-core ADR-0055). The run
+sends 22 requests: one for each of the ten lists, the count of ``count_data``, the count and
+the data of ``get_data``, the counties of Texas of ``list_param_values``, the two counts and
+the two fetches of a split over two years, the two counts of one bound on ``year`` through
+the wrapper, the count and the data of a ``load_time__GE`` query, and none for
+``list_columns``, which answers from the package. Each test's docstring counts its own, and
+no two tests send the same query, which the client would answer from its cache. They stand
+in the line that core's plugin prints at its end, ``requests sent by the live run``, with
+each host and its count (https://github.com/xippios/sdk-usda-nass/issues/51).
 """
 
+from datetime import datetime
 from functools import partial
 
 import pytest
@@ -22,7 +28,7 @@ pytestmark = [pytest.mark.live, pytest.mark.anyio]
 LIVE_LISTS = {
     param: (params.codes(param), partial(api.get_param_values, param)) for param in PACKAGED_PARAMS
 }
-"""The nine packaged parameter lists, each compared with the list upstream serves now by one
+"""The ten packaged parameter lists, each compared with the list upstream serves now by one
 keyed ``get_param_values`` call through the wrapper the refresh script fetches it with
 (https://github.com/xippios/sdk-usda-nass/issues/58)."""
 
@@ -37,6 +43,7 @@ NO_LIVE_LIST: dict[str, str] = {
 
 
 async def test_count_data_live() -> None:
+    """One count: 1 request."""
     result = await tasks.count_data_async(
         {"commodity_desc": "CORN", "year__GE": 2012, "state_alpha": "VA"}
     )
@@ -44,16 +51,29 @@ async def test_count_data_live() -> None:
     assert result.meta.request["commodity_desc"] == "CORN"
 
 
+SMALL: dict[str, str | int] = {
+    "commodity_desc": "CORN",
+    "year": 2012,
+    "state_alpha": "VA",
+    "statisticcat_desc": "AREA PLANTED",
+    "agg_level_desc": "STATE",
+}
+"""Virginia's corn area planted of 2012, as ``api_get/corn_va_2012_area_planted`` holds it."""
+
+PRICES: dict[str, str | int] = {
+    "commodity_desc": "CORN",
+    "statisticcat_desc": "PRICE RECEIVED",
+    "domain_desc": "TOTAL",
+    "agg_level_desc": "STATE",
+    "state_alpha": "IA",
+}
+"""Iowa's corn prices received without a year, as ``api_get/corn_price_received_ia_2023``
+holds them: a small slice, 13 records a year when recorded."""
+
+
 async def test_get_data_live() -> None:
-    result = await tasks.get_data_async(
-        {
-            "commodity_desc": "CORN",
-            "year": 2012,
-            "state_alpha": "VA",
-            "statisticcat_desc": "AREA PLANTED",
-            "agg_level_desc": "STATE",
-        }
-    )
+    """A count and the data: 2 requests."""
+    result = await tasks.get_data_async(SMALL)
     assert result.data
     commodity = result.data[0].commodity_desc  # bound first, so a failure prints no record
     assert commodity == "CORN"
@@ -69,11 +89,52 @@ async def test_list_columns_live() -> None:
 
 
 async def test_list_param_values_live() -> None:
-    """A parameter the package does not ship, so the call reaches upstream."""
-    assert "commodity_desc" not in PACKAGED_PARAMS
-    result = await tasks.list_param_values_async("commodity_desc")
+    """The counties of Texas, a column that the package does not ship, with the filters of
+    ``get_param_values/county_name_tx``, so the call reaches upstream: 1 request."""
+    assert "county_name" not in PACKAGED_PARAMS
+    result = await tasks.list_param_values_async("county_name", filters={"state_alpha": "TX"})
     assert result.meta.endpoint == "get_param_values"
+    assert result.meta.request == {"param": "county_name", "state_alpha": "TX"}
     count = len(result.data)  # bound first, so a failure prints a number, not the list
-    assert count > 100
-    has_corn = "CORN" in result.data
-    assert has_corn
+    assert count >= 254
+    has_harris = "HARRIS" in result.data
+    assert has_harris
+
+
+async def test_get_data_split_by_year_live() -> None:
+    """Two years of Iowa's corn prices, split: each year's count, then each year's data, 4
+    requests, the records in year order and no count of the range."""
+    result = await tasks.get_data_async(
+        {**PRICES, "year__GE": 2023, "year__LE": 2024}, split_by_year=True
+    )
+    years = [record.year for record in result.data]
+    assert sorted(set(years)) == [2023, 2024]
+    assert years == sorted(years)
+    assert all(record.state_alpha == "IA" for record in result.data)
+    assert result.meta.total is None
+    assert result.meta.request["split_by_year"] is True
+
+
+async def test_upstream_keeps_one_bound_on_year_live() -> None:
+    """Quick Stats counts ``year__GE`` with ``year__LE`` as ``year__GE`` alone
+    (``docs/upstream/OBSERVED.md``, "One bound on year a query"), the reason the tasks refuse
+    two filters on ``year``, so the pair goes through the wrapper: 2 requests. Two counts
+    that differ say that Quick Stats reads both bounds now, and the refusal is to be looked
+    at again."""
+    pair = await api.get_counts({**PRICES, "year__GE": 2023, "year__LE": 2023})
+    lower = await api.get_counts({**PRICES, "year__GE": 2023})
+    counted, alone = pair.payload.count, lower.payload.count
+    assert alone > 0
+    assert counted == alone
+
+
+async def test_get_data_by_load_time_live() -> None:
+    """Virginia's corn area planted of 2012 loaded from 2016 on, the "changed since" that
+    Quick Stats offers (``docs/upstream/OBSERVED.md``, "A bound on load_time holds"): a count
+    and the data, 2 requests, each record loaded on or after the bound."""
+    bound = datetime(2016, 1, 1)
+    result = await tasks.get_data_async({**SMALL, "load_time__GE": "2016-01-01"})
+    loads = [record.load_time for record in result.data]
+    assert loads
+    assert all(load >= bound for load in loads)
+    assert result.meta.total == len(loads)

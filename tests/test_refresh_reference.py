@@ -3,30 +3,34 @@
 The frame, ``xippios.core.refresh``, fetches every list before it writes one, each request
 sent once and counted, writes the packaged files and the provenance rows of
 ``reference/README.md``, and takes ``--only`` and ``--render-only``; core's own tests hold
-each (sdk-core ADR-0062). What stays the package's is its one ``Lists`` of ten ``Listed``,
-the fetch of the nine parameter lists, the column table, which the script makes from the
-HTML table that the snapshot keeps in ``docs/upstream/param_define.md`` and no request
-(conventions §3), and the read timeout of 300 seconds. These tests read the committed
+each (sdk-core ADR-0062). What stays the package's is its one ``Lists`` of eleven
+``Listed``, the fetch of the ten parameter lists, one request each, the column table, which
+the script makes from the HTML table that the snapshot keeps in
+``docs/upstream/param_define.md`` and no request (conventions §3), and the read timeout of
+300 seconds. A full run's ten requests, its stop at the first that fails and the files it
+then leaves are held here too, since the release cites the run. These tests read the committed
 snapshot and files, write under ``tmp_path`` alone and send no request but to a route of
 respx: a run of the frame, which writes into the package it names, runs on a copy of the
 package's ``reference/`` there.
 """
 
 import importlib.util
+import json
 import shutil
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from types import ModuleType
 
+import httpx
 import pytest
 import respx
-from xippios.core import ClientConfig, PackagedList
+from xippios.core import ClientConfig, PackagedList, TransportError, UpstreamError
 from xippios.core.refresh import Listed, Lists, run
 from xippios.core.testing import ReplayFixture
 
 from xippios.usda.nass import api
-from xippios.usda.nass._client import client
+from xippios.usda.nass._client import BASE_URL, client
 from xippios.usda.nass.params import PACKAGE, PACKAGED_PARAMS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,15 +52,15 @@ def load_script() -> ModuleType:
 script = load_script()
 
 
-# --- the declaration: one Lists of the column table and the nine parameter lists, no enum ---
+# --- the declaration: one Lists of the column table and the ten parameter lists, no enum ---
 
 
-def test_the_script_declares_the_ten_packaged_lists_in_one_lists() -> None:
+def test_the_script_declares_the_eleven_packaged_lists_in_one_lists() -> None:
     """The lists that the package declares it ships, the column table first, so that a table
-    which does not read stops a full run before its first request, then the nine parameter
-    lists, each from ``get_param_values``. None makes an enum, so the frame leaves
-    ``enums.py`` alone, and no hook writes a file beside the lists (sdk-core ADR-0062;
-    https://github.com/xippios/sdk-core/issues/482)."""
+    which does not read stops a full run before its first request, then the ten parameter
+    lists, ``commodity_desc`` among them, each from ``get_param_values``. None makes an
+    enum, so the frame leaves ``enums.py`` alone, and no hook writes a file beside the lists
+    (sdk-core ADR-0062; https://github.com/xippios/sdk-core/issues/482)."""
     from xippios.usda.nass import params
 
     lists = script.LISTS
@@ -65,7 +69,8 @@ def test_the_script_declares_the_ten_packaged_lists_in_one_lists() -> None:
     assert tuple(lists.packaged) == params.PACKAGED_LISTS
     assert all(isinstance(listed, Listed) for listed in lists.lists)
     assert [listed.name for listed in lists.lists] == ["columns", *PACKAGED_PARAMS]
-    assert len(lists.lists) == 10
+    assert len(lists.lists) == 11
+    assert "commodity_desc" in PACKAGED_PARAMS
     table, *values = lists.lists
     assert (table.endpoint, table.enum) == (PARAM_DEFINE, None)
     for listed in values:
@@ -274,7 +279,100 @@ def test_only_refuses_a_list_it_does_not_package_before_any_request(
     """The frame checks ``--only`` before its first request and writes nothing: respx is
     active with no route mounted, so a request would fail loudly."""
     before = {path.name: path.read_bytes() for path in REFERENCE.iterdir()}
-    with pytest.raises(SystemExit, match="--only: no list state_alfa, commodity_desc in "):
-        run(script.LISTS, ["--only", "state_alfa", "unit_desc", "commodity_desc"])
+    with pytest.raises(SystemExit, match="--only: no list state_alfa, county_name in "):
+        run(script.LISTS, ["--only", "state_alfa", "unit_desc", "county_name"])
     assert not respx_mock.calls
     assert {path.name: path.read_bytes() for path in REFERENCE.iterdir()} == before
+
+
+# --- a full run: ten requests, each sent once, and nothing written after a failure ---
+
+
+def serve_the_lists(respx_mock: respx.MockRouter, failing: str | None = None) -> respx.Route:
+    """NOT RECORDED: each list's answer holds the values of its committed file, which the
+    reference script fetched from Quick Stats, served in memory for the request of its own
+    list; the tests assert what is sent and what is written, not what Quick Stats lists
+    (conventions §10, kind 3). The list named ``failing`` answers HTTP 500 without a body,
+    no shape that Quick Stats was seen to send, which the frame leaves to core (conventions
+    §10, kind 5)."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        param = request.url.params["param"]
+        if param == failing:
+            return httpx.Response(500)
+        records = PackagedList.load(PACKAGE, param).records
+        return httpx.Response(200, json={param: [record[param] for record in records]})
+
+    return respx_mock.get(f"{BASE_URL}/get_param_values/").mock(side_effect=answer)
+
+
+def sent_params(route: respx.Route) -> list[str]:
+    """The ``param`` of each request the route answered, in the order sent."""
+    return [call.request.url.params["param"] for call in route.calls]
+
+
+def test_a_full_run_sends_one_request_for_each_of_the_ten_lists(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    respx_mock: respx.MockRouter,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The run of the release: the column table from the snapshot with no request, then one
+    ``get_param_values`` for each of the ten lists, in their order, each sent once, which the
+    frame counts and prints, and every file written."""
+    lists = copied_package(tmp_path, monkeypatch)
+    reference = tmp_path / "copied_nass" / "reference"
+    route = serve_the_lists(respx_mock)
+    assert run(lists, []) == 0
+    assert sent_params(route) == list(PACKAGED_PARAMS)
+    assert len(PACKAGED_PARAMS) == 10
+    printed = capsys.readouterr().out
+    assert "requests sent: 10; quota left: not reported" in printed
+    for param in PACKAGED_PARAMS:
+        # Read as a file: an import of the copied package would stand for the next test's copy.
+        written = json.loads((reference / f"{param}.json").read_text(encoding="utf-8"))
+        assert written["records"] == PackagedList.load(PACKAGE, param).records, param
+        assert f"{param}.json: {len(written['records'])} records from get_param_values" in printed
+    assert (reference / "columns.json").read_bytes() == (REFERENCE / "columns.json").read_bytes()
+
+
+def test_a_full_run_stops_at_the_first_list_that_fails_and_writes_nothing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    respx_mock: respx.MockRouter,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """``agg_level_desc``, the fifth list, the one that went unanswered on 2026-11-20
+    (``docs/upstream/OBSERVED.md``, "A list can take more than a minute"), fails here with
+    HTTP 500: the run sends it once, with no retry, sends no list after it, raises the error
+    after printing the five requests sent, and leaves every file as it was."""
+    lists = copied_package(tmp_path, monkeypatch)
+    reference = tmp_path / "copied_nass" / "reference"
+    route = serve_the_lists(respx_mock, failing="agg_level_desc")
+    with pytest.raises(UpstreamError):
+        run(lists, [])
+    assert sent_params(route) == list(PACKAGED_PARAMS[:5])
+    assert PACKAGED_PARAMS[4] == "agg_level_desc"
+    assert "requests sent: 5; quota left: not reported" in capsys.readouterr().out
+    assert contents(reference) == contents(REFERENCE)
+
+
+def test_a_full_run_against_a_silent_host_sends_one_request_and_writes_nothing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    respx_mock: respx.MockRouter,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A host that never answers: the first list's request ends in a timeout, counted as sent,
+    since it may have reached Quick Stats, and the run stops there and writes nothing."""
+    lists = copied_package(tmp_path, monkeypatch)
+    reference = tmp_path / "copied_nass" / "reference"
+    route = respx_mock.get(f"{BASE_URL}/get_param_values/").mock(
+        side_effect=httpx.ConnectTimeout("no answer")
+    )
+    with pytest.raises(TransportError):
+        run(lists, [])
+    assert sent_params(route) == [PACKAGED_PARAMS[0]]
+    printed = capsys.readouterr().out
+    assert "requests sent: 1 (1 ended in a transport error, counted as sent)" in printed
+    assert contents(reference) == contents(REFERENCE)
