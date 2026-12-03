@@ -558,12 +558,13 @@ async def get_data_async(
 async def list_columns_async() -> Result[list[Column]]:
     """List the 39 columns of Quick Stats that a filter can name, with their definitions.
 
-    Answered from data packaged with this version, with no upstream call. ``column`` is the
-    name that ``filters`` of ``count_data`` and ``get_data`` and ``param`` of
-    ``list_param_values`` take, ``dimension`` the What, Where, When or data value heading it
-    stands under, ``max_length`` the maximum length of its value and ``definition``
-    upstream's text. A filter's key is a column alone, for an equal value, or a column with
-    one of seven operators as its suffix, as in ``year__GE``: ``__LE`` (<=), ``__LT`` (<),
+    Answered from data packaged with this version, with no upstream call. ``column``,
+    ``dimension``, ``max_length`` and ``definition`` hold upstream's page as printed, such
+    as ``commodity_desc (Commodity)``; beside them ``column_label`` is the name that
+    ``filters`` of ``count_data`` and ``get_data`` and ``param`` of ``list_param_values``
+    take, ``commodity_desc``, and ``max_length_number`` the length as a number. A filter's
+    key is a ``column_label`` alone, for an equal value, or one with one of seven operators
+    as its suffix, as in ``year__GE``: ``__LE`` (<=), ``__LT`` (<),
     ``__GT`` (>), ``__GE`` (>=), ``__LIKE`` (like), ``__NOT_LIKE`` (not like), ``__NE`` (not
     equal). ``meta.endpoint`` is the URL of upstream's page of column definitions and
     ``meta.retrieved_at`` the time that page was fetched.

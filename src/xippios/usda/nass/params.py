@@ -2,12 +2,14 @@
 
 Ten parameter lists ship inside the package so the common lookups need no network
 call and ``validate_filters`` refuses a value they lack before one, a misspelled
-``commodity_desc`` among them, and the column table
-from ``docs/upstream/param_define.md`` ships beside them as the list ``columns``, against
-which ``check_column`` and ``validate_filters`` check a name. Files are produced by
-``scripts/refresh_reference.py`` (``/refresh-reference-data``), never by hand, and a list
-is read with ``PackagedList.load(PACKAGE, name)`` and a parameter's values are checked
-through their declaration, ``codes(name)``; ``reference/README.md`` carries the provenance.
+``commodity_desc`` among them, and the column table from ``docs/upstream/param_define.md``
+ships beside them as the list ``columns``, its cells as the page prints them.
+``check_column`` and ``validate_filters`` check a name against each column's name as Quick
+Stats takes it, the ``column_label`` that a ``Column`` reads beside the page's text. Files
+are produced by ``scripts/refresh_reference.py`` (``/refresh-reference-data``), never by
+hand, and a list is read with ``PackagedList.load(PACKAGE, name)`` and a parameter's values
+are checked through their declaration, ``codes(name)``; ``reference/README.md`` carries the
+provenance.
 """
 
 import functools
@@ -67,8 +69,11 @@ def columns() -> list[Column]:
 
 @functools.cache
 def _column_names() -> dict[str, str]:
-    """Each column's name to itself, the form in which core's ``closest`` takes a list."""
-    return {column.column: column.column for column in columns()}
+    """Each column's name as Quick Stats takes it to itself, as core's ``closest`` takes a list.
+
+    The name is ``column_label``; the page's text of ``column`` is no such name.
+    """
+    return {column.column_label: column.column_label for column in columns()}
 
 
 def unknown_column(given: str, sent: str) -> InvalidRequestError:

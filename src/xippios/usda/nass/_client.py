@@ -73,7 +73,7 @@ def _no_value(param: str, request: str) -> XippiosError:
     # Imported here, as ``QueryTooLarge`` is: ``params`` imports ``SOURCE`` from this module.
     from xippios.usda.nass.params import columns, unknown_column
 
-    if any(column.column == param for column in columns()):
+    if any(column.column_label == param for column in columns()):
         return NotFoundError(
             f"Quick Stats lists no values of the column {param!r}: {request} answered HTTP 400 "
             'with "no value"',

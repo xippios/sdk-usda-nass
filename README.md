@@ -59,14 +59,16 @@ records[0].value, records[0].value_number  # '510,000', Decimal('510000'); JSON:
 tasks.list_param_values("sector_desc").data  # ['ANIMALS & PRODUCTS', 'CROPS', ...]
 tasks.list_param_values("class_desc", filters={"commodity_desc": "CATTLE"}).data
 # ['(EXCL CALVES)', ..., 'INCL CALVES', ...]: the 48 classes of cattle
-tasks.list_columns().data[3].column  # 'commodity_desc', beside its definition; 39 in all
+tasks.list_columns().data[3].column  # 'commodity_desc (Commodity)', as upstream's page prints it
+tasks.list_columns().data[3].column_label  # 'commodity_desc', the name a filter takes; 39 in all
 ```
 
 `get_data` counts the records first: zero matches return an empty result, more than
 50,000 raise `QueryTooLarge` with the count and a hint, narrower filters or a split by
 year, before anything is fetched. `list_columns` lists the 39 columns that a filter can
-name, each with its dimension, its maximum length and its definition, from the package and
-without a request. `list_param_values` lists the values a filter can take, ten of the lists
+name, each with its dimension, its maximum length and its definition as upstream's page
+prints them and with the name that a filter takes beside it, from the package and without a
+request. `list_param_values` lists the values a filter can take, ten of the lists
 packaged and every other fetched live, and refuses a name that is no column before a
 request. With `filters`, which it checks as `count_data` checks them, it lists the values
 that Quick Stats gives beside them, fetched live for every column, and the empty list where
