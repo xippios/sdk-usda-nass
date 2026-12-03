@@ -1,0 +1,53 @@
+{
+  "recorded_at": "2026-12-03T10:14:29.607980Z",
+  "request": {
+    "body": null,
+    "body_base64": false,
+    "content_type": null,
+    "method": "GET",
+    "url": "https://quickstats.nass.usda.gov/api/get_param_values/?param=class_desc&commodity_desc=CATTLE&key=REDACTED"
+  },
+  "response": {
+    "body": "{\"class_desc\":[\"(EXCL CALVES)\",\"(EXCL COWS)\",\"(EXCL MILK COWS & REPL HEIFERS)\",\"600 TO 699 LBS\",\"700 TO 799 LBS\",\"800 TO 899 LBS\",\"900 TO 999 LBS\",\"ALL CLASSES\",\"BULLS\",\"BULLS & STEERS, INCL BULL & STEER CALVES, GE 1 YEAR\",\"BULLS, GE 500 LBS\",\"CALVES\",\"CALVES & OTHER HEIFERS & STEERS\",\"CALVES, LT 1 YEAR\",\"CALVES, VEAL\",\"COWS\",\"COWS & BULLS\",\"COWS, (EXCL MILK)\",\"COWS, BEEF\",\"COWS, BEEF, HEIFERS & HEIFER CALVES\",\"COWS, BEEF, INCL HEIFERS & HEIFER CALVES\",\"COWS, MILK\",\"COWS, MILK REPLACEMENT\",\"COWS, MILK, HEIFERS & HEIFER CALVES\",\"COWS, MILK, INCL HEIFERS & HEIFER CALVES\",\"COWS, MILK, LICENSED HERD\",\"FEEDER CATTLE\",\"GE 1000 LBS\",\"GE 500 LBS\",\"GE 800 LBS\",\"GE 900 LBS\",\"HEIFER & HEIFER CALVES, GE 1 YEAR\",\"HEIFERS\",\"HEIFERS & HEIFER CALVES\",\"HEIFERS, GE 500 LBS\",\"HEIFERS, GE 500 LBS, (EXCL REPLACEMENT)\",\"HEIFERS, GE 500 LBS, BEEF REPLACEMENT\",\"HEIFERS, GE 500 LBS, BEEF REPLACEMENT, EXPECTED TO CALVE\",\"HEIFERS, GE 500 LBS, MILK REPLACEMENT\",\"HEIFERS, GE 500 LBS, MILK REPLACEMENT, EXPECTED TO CALVE\",\"INCL CALVES\",\"INCL CALVES, (EXCL MILK COWS)\",\"INCL CALVES, BULLS & STEERS\",\"LT 600 LBS\",\"STEERS\",\"STEERS & HEIFERS, GE 500 LBS\",\"STEERS & STEER CALVES\",\"STEERS, GE 500 LBS\"]}",
+    "body_base64": false,
+    "headers": [
+      [
+        "date",
+        "Thu, 03 Dec 2026 10:14:29 GMT"
+      ],
+      [
+        "content-type",
+        "application/json"
+      ],
+      [
+        "server",
+        "Kestrel"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains; preload"
+      ],
+      [
+        "x-author",
+        "NICE HYPE (RJ)"
+      ],
+      [
+        "x-proxyversion",
+        "0.8.5"
+      ],
+      [
+        "x-cache",
+        "Miss"
+      ],
+      [
+        "x-handler-apgw-05-12",
+        "APPGW-Public"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ]
+    ],
+    "status": 200
+  }
+}
