@@ -27,6 +27,7 @@ from xippios.core import (
     UpstreamError,
     ValidationError,
     load_json,
+    parse_decimal,
 )
 from xippios.core.client import cache_key
 from xippios.core.http import status_for
@@ -2819,11 +2820,35 @@ def field_docstrings() -> dict[str, str]:
     return found
 
 
-def test_the_printed_fields_say_where_a_code_is_explained() -> None:
+def recorded_codes() -> set[str]:
+    """Each code that a recorded answer of ``api_GET`` prints in ``Value`` or ``CV (%)`` in
+    place of a figure, its white space stripped, read from the recordings under
+    ``tests/fixtures/api_get/`` that answered HTTP 200: ``{"(D)"}``."""
+    codes: set[str] = set()
+    for path in sorted((Path(__file__).parent / "fixtures" / "api_get").glob("*.json")):
+        recorded = load_fixture(path)
+        if recorded.response.status != 200:
+            continue
+        for row in json.loads(recorded.response.body)["data"]:
+            for printed in (row["Value"], row["CV (%)"]):
+                if printed.strip() and parse_decimal(printed) is None:
+                    codes.add(printed.strip())
+    return codes
+
+
+def test_the_printed_fields_say_what_the_recorded_code_means() -> None:
     """The docstrings of ``value``, ``value_number``, ``cv_percent`` and
-    ``cv_percent_number`` say that a code may stand in place of the figure, that
-    ``VALUE_CODES`` holds what it means in the glossary's words and that an answer of
-    ``get_data`` says it in ``meta.notes``."""
+    ``cv_percent_number`` name each code that the recordings print in place of a figure,
+    ``(D)`` alone, with what it means in the words of the Quick Stats Glossary that
+    ``VALUE_CODES`` holds, and say that ``VALUE_CODES`` holds the glossary's codes and that
+    an answer of ``get_data`` says in ``meta.notes`` what each code that its records print
+    means (https://github.com/xippios/sdk-usda-nass/issues/53). A code that these docstrings
+    or the record's give is one that the recordings print, so that none says more than was
+    recorded."""
+    from xippios.usda.nass.models import VALUE_CODES
+
+    recorded = recorded_codes()
+    assert recorded == {"(D)"}
     fields = field_docstrings()
     computed = QuickStatsRecord.model_computed_fields
     docstrings = {
@@ -2834,8 +2859,14 @@ def test_the_printed_fields_say_where_a_code_is_explained() -> None:
     }
     for name, docstring in docstrings.items():
         flat = " ".join((docstring or "").replace("``", "").split())
-        for words in ("(D)", "VALUE_CODES", "Quick Stats Glossary", "get_data", "meta.notes"):
+        for code in sorted(recorded):
+            assert code in flat, (name, code)
+            assert VALUE_CODES[code.strip("()")] in flat, (name, code)
+        for words in ("VALUE_CODES", "Quick Stats Glossary", "get_data", "meta.notes"):
             assert words in flat, (name, words)
+    given = [*docstrings.values(), QuickStatsRecord.__doc__]
+    named = {code for text in given for code in re.findall(r"\([A-Z]{1,2}\)", text or "")}
+    assert named <= recorded
 
 
 # --- One filter a column and a whole year (https://github.com/xippios/sdk-usda-nass/issues/45) ---

@@ -5,9 +5,10 @@ attribution, writes ``FETCHED.md``, its row of ``OBSERVED.md`` among them, and t
 and compares them in ``--check``; core's own tests hold each of those (sdk-core ADR-0062).
 What stays the package's is what its ``Snapshot`` declares and its hook ``reduce``, the
 glossary's text read from its PDF among it. A run's three requests, the one retry a page
-that the frame allows and its stop at a page that fails twice are held here too, since the
-snapshot's capture is a networked run with a count. Nothing here sends a request but to a
-route of respx, and a run writes under ``tmp_path`` alone.
+that the frame allows, its stop at a page that fails twice and the script's client, which
+sends six requests a run at most and refuses the seventh before it is sent, are held here
+too, since the snapshot's capture is a networked run with a count. Nothing here sends a
+request but to a route of respx, and a run writes under ``tmp_path`` alone.
 """
 
 import importlib.util
@@ -15,6 +16,7 @@ import tomllib
 from collections.abc import Callable
 from dataclasses import replace
 from io import BytesIO
+from itertools import pairwise
 from pathlib import Path
 from types import ModuleType
 
@@ -25,7 +27,7 @@ from pypdf import PdfWriter
 from pypdf.generic import ContentStream, DictionaryObject, NameObject
 from xippios.core.refresh import Page, Response, Snapshot, run, upstream
 
-from xippios.usda.nass._client import client
+from xippios.usda.nass._client import config
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "refresh_upstream.py"
@@ -49,9 +51,11 @@ script = load_script()
 def test_the_snapshot_declares_the_three_pages_with_their_converters() -> None:
     """The api page, the column definitions and the Quick Stats Glossary, which defines the
     codes that a record prints in place of a figure, each kept as Markdown by ``reduce``,
-    the snapshot written under ``docs/upstream/`` of the repository and fetched through the
-    package's own client, which sends no key, since no page is a keyed sample: a run sends
-    3 requests (https://github.com/xippios/sdk-usda-nass/issues/53)."""
+    the snapshot written under ``docs/upstream/`` of the repository and fetched through a
+    client of the package's own configuration, its pace and its error mapping, which sends
+    no key, since no page is a keyed sample: a run sends 3 requests, and the client's
+    ``before_request``, a ``RequestBudget``, lets 6 through at most, each page and its one
+    retry (https://github.com/xippios/sdk-usda-nass/issues/53)."""
     snapshot = script.SNAPSHOT
     assert isinstance(snapshot, Snapshot)
     assert (snapshot.name, snapshot.slug) == ("USDA NASS Quick Stats", "usda-nass")
@@ -63,7 +67,11 @@ def test_the_snapshot_declares_the_three_pages_with_their_converters() -> None:
     assert snapshot.reduce is script.reduce
     assert snapshot.out == ROOT / "docs/upstream"
     assert snapshot.not_fetched == ()
-    assert snapshot.client is client
+    assert snapshot.client is not None
+    budget = snapshot.client.config.before_request
+    assert isinstance(budget, script.RequestBudget)
+    assert (budget.most, budget.sent) == (script.MOST, 0) == (6, 0)
+    assert replace(snapshot.client.config, before_request=None) == config
     assert snapshot.variables == ()
     assert not any(page.keyed for page in snapshot.pages)
 
@@ -96,6 +104,19 @@ def test_pypdf_is_pinned_in_the_dev_group_and_named_in_the_capture() -> None:
     assert f"pypdf=={version('pypdf')}" in dev
     assert "pypdf" not in " ".join(project["project"]["dependencies"])
     assert f"pypdf {version('pypdf')}" in " ".join(script.CAPTURE.split())
+
+
+def test_the_capture_names_the_two_html_pages_beside_the_pdf() -> None:
+    """``FETCHED.md``'s "How this is captured" names the two HTML pages that markdownify
+    converts and the glossary that pypdf reads, and no sentence of it counts two pages of
+    the three (https://github.com/xippios/sdk-core/blob/v0.5.1/docs/review-checklist.md,
+    item 14)."""
+    capture = " ".join(script.CAPTURE.split())
+    assert capture.startswith("The api page and param_define are server-rendered HTML;")
+    assert "The `div#indexbody` of each is converted to Markdown with markdownify" in capture
+    assert "The Quick Stats Glossary is a PDF" in capture
+    for counted in ("Both pages", "both pages", "Each page's"):
+        assert counted not in capture
 
 
 def pdf_of(*pages: list[str]) -> bytes:
@@ -249,10 +270,11 @@ def calls(routes: dict[str, respx.Route]) -> list[int]:
 @pytest.fixture
 def snapshot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Snapshot:
     """The script's snapshot written under ``tmp_path``, with no pause and no wait before a
-    retry, so that a run takes no time; the requests stay those the frame sends."""
+    retry, so that a run takes no time, and a client of its own, ``budgeted``, as each run
+    takes one; the requests stay those the frame sends."""
     monkeypatch.setattr(upstream, "RETRY_PAUSE", 0.0)
     declared: Snapshot = script.SNAPSHOT
-    return replace(declared, out=tmp_path, pause=0.0)
+    return replace(declared, out=tmp_path, pause=0.0, client=script.budgeted())
 
 
 def test_a_run_sends_one_request_a_page_and_a_check_as_many(
@@ -277,7 +299,7 @@ def test_a_run_sends_one_request_a_page_and_a_check_as_many(
     assert WITHHELD in (out / "glossary.md").read_text(encoding="utf-8")
     assert f"| glossary.md | {GLOSSARY} |" in (out / "FETCHED.md").read_text(encoding="utf-8")
     written = {path.name: path.read_bytes() for path in out.iterdir()}
-    assert run(snapshot, ["--check"]) == 0
+    assert run(replace(snapshot, client=script.budgeted()), ["--check"]) == 0
     assert calls(routes) == [2, 2, 2]
     printed = capsys.readouterr().out
     assert "3 requests sent, each redirect and retry counted" in printed
@@ -307,4 +329,37 @@ def test_a_page_that_fails_twice_stops_the_run_and_nothing_is_written(
         run(snapshot, [])
     assert calls(routes) == [1, 1, 2]
     assert "4 requests sent, each redirect and retry counted" in capsys.readouterr().out
+    assert list(snapshot.out.iterdir()) == []
+
+
+MOVED = "https://quickstats.nass.usda.gov/src/glossary-{}.pdf"
+"""A copy of the glossary on its host, which no page names, for a redirect to point at."""
+
+
+def test_a_run_sends_six_requests_at_most_and_refuses_the_seventh(
+    snapshot: Snapshot, respx_mock: respx.MockRouter, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """NOT RECORDED: the glossary's address answers HTTP 302 to a copy on its host, and each
+    copy to the next, a redirect that NASS was not seen to send, to show where the script's
+    client stops a run (conventions §10, kind 5). The frame of core follows a redirect on a
+    page's host, up to 10 for one request, and counts each as a request: the api page and
+    param_define send 2, the glossary and three of its redirects 4, and the client refuses
+    the seventh before it is sent, so the last copy is never asked, the run stops and
+    nothing is written."""
+    pages = composed_pages()
+    respx_mock.get(API).mock(return_value=pages[API])
+    respx_mock.get(PARAM_DEFINE).mock(return_value=pages[PARAM_DEFINE])
+    chain = [GLOSSARY, *(MOVED.format(number) for number in range(1, 5))]
+    hops = [
+        respx_mock.get(at).mock(return_value=httpx.Response(302, headers={"Location": to}))
+        for at, to in pairwise(chain)
+    ]
+    last = respx_mock.get(chain[-1]).mock(return_value=pages[GLOSSARY])
+    with pytest.raises(SystemExit, match="sends at most 6 requests a run") as stopped:
+        run(snapshot, [])
+    assert str(stopped.value).startswith(f"GET {GLOSSARY}: ")
+    assert str(stopped.value).endswith("Nothing was written.")
+    assert [hop.call_count for hop in hops] == [1, 1, 1, 1]
+    assert last.call_count == 0
+    assert "6 requests sent, each redirect and retry counted" in capsys.readouterr().out
     assert list(snapshot.out.iterdir()) == []
