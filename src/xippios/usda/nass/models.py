@@ -60,15 +60,18 @@ VALUE_CODES: Mapping[str, str] = {
     "X": "Not applicable.",
     "Z": "Less than half the rounding unit.",
 }
-"""The codes that Quick Stats prints in ``Value`` and ``CV (%)`` in place of a figure, in
-parentheses as ``(D)``, each with the words of the glossary's Abbreviations, in its order.
+"""The codes of the glossary's Abbreviations that a record may print in ``Value`` and
+``CV (%)`` in place of a figure, in parentheses as ``(D)``, each with the glossary's words,
+in its order.
 
 Written by hand from the glossary and held against it by an offline test (sdk-core
-ADR-0061, decision 12). The glossary lists them beside ``CV``, the column itself, and
-``GE``, ``GT``, ``LE`` and ``LT``, four of the operators, which no record prints, and it
-does not say which column prints which code, so each stands for both. ``DU`` stands among
-them, since the glossary lists it so, though its words speak of preliminary prices and no
-recorded answer prints it.
+ADR-0061, decision 12). The recordings print ``(D)`` alone, in ``Value`` and in ``CV (%)``
+of the Census (``docs/upstream/OBSERVED.md``, "A code in Value is padded with spaces"),
+and the other seven stand by the glossary, which does not say which column prints which
+code, so each stands for both. The glossary lists them beside ``CV``, the column itself,
+and ``GE``, ``GT``, ``LE`` and ``LT``, four of the operators, none of them a code in place
+of a figure. ``DU`` stands among the codes, since the glossary lists it so, though its
+words speak of preliminary prices.
 """
 
 Filters = Mapping[str, str | int]
@@ -114,17 +117,21 @@ class _Published(UpstreamModel):
 
     value: str = Field(validation_alias="Value")
     """The published figure as Quick Stats prints it in ``Value``, ``"510,000"``, or a code
-    in its place, such as ``"(D)"``, which the Census prints behind spaces. ``VALUE_CODES``
-    holds what each code means in the words of the Quick Stats Glossary, and an answer of
-    ``get_data`` says it in ``meta.notes`` for each code that its records print."""
+    in its place, such as ``"(D)"``, which the Census prints behind spaces and the Quick
+    Stats Glossary defines as "Withheld to avoid disclosing data for individual
+    operations." ``VALUE_CODES`` holds the glossary's eight codes with its words, and an
+    answer of ``get_data`` says in ``meta.notes`` what each code that its records print
+    means."""
 
     @computed_field  # type: ignore[prop-decorator]
     @property
     def value_number(self) -> Decimal | None:
-        """``value`` as a number, or ``None`` for a code such as ``"(D)"``.
+        """``value`` as a number, or ``None`` for a code in its place, such as ``"(D)"``.
 
-        ``VALUE_CODES`` holds what each code means in the words of the Quick Stats Glossary,
-        and an answer of ``get_data`` says it in ``meta.notes``.
+        The Quick Stats Glossary defines ``"(D)"`` as "Withheld to avoid disclosing data for
+        individual operations." ``VALUE_CODES`` holds the glossary's eight codes with its
+        words, and an answer of ``get_data`` says in ``meta.notes`` what each code that its
+        records print means.
         """
         return parse_decimal(self.value)
 
@@ -137,7 +144,7 @@ class QuickStatsRecord(_Published):
     string because it carries either a number with thousands separators (``"510,000"``)
     or a suppression code such as ``"(D)"``; ``value_number`` parses the numeric case.
     ``cv_percent`` stays the printed coefficient of variation, a number, a code such as
-    ``"(L)"`` or empty, and ``cv_percent_number`` parses the numeric case
+    ``"(D)"`` or empty, and ``cv_percent_number`` parses the numeric case
     (https://github.com/xippios/sdk-usda-nass/issues/36). An answer of ``get_data`` says
     in ``meta.notes`` what each code that its records print means, in the words of the
     Quick Stats Glossary that ``VALUE_CODES`` holds. The state, district, county,
@@ -184,17 +191,20 @@ class QuickStatsRecord(_Published):
     load_time: datetime
     cv_percent: str = Field(validation_alias="CV (%)")
     """The coefficient of variation as Quick Stats prints it in ``CV (%)``: a number, empty,
-    or a code in its place, such as ``"(L)"`` or ``"(D)"``. ``VALUE_CODES`` holds what each
-    code means in the words of the Quick Stats Glossary, and an answer of ``get_data`` says
-    it in ``meta.notes`` for each code that its records print."""
+    or a code in its place, such as ``"(D)"``, which the Quick Stats Glossary defines as
+    "Withheld to avoid disclosing data for individual operations." ``VALUE_CODES`` holds the
+    glossary's eight codes with its words, and an answer of ``get_data`` says in
+    ``meta.notes`` what each code that its records print means."""
 
     @computed_field  # type: ignore[prop-decorator]
     @property
     def cv_percent_number(self) -> Decimal | None:
         """``cv_percent`` as a number, or ``None`` for a code such as ``"(D)"`` or none.
 
-        ``VALUE_CODES`` holds what each code means in the words of the Quick Stats Glossary,
-        and an answer of ``get_data`` says it in ``meta.notes``.
+        The Quick Stats Glossary defines ``"(D)"`` as "Withheld to avoid disclosing data for
+        individual operations." ``VALUE_CODES`` holds the glossary's eight codes with its
+        words, and an answer of ``get_data`` says in ``meta.notes`` what each code that its
+        records print means.
         """
         return parse_decimal(self.cv_percent)
 

@@ -17,15 +17,19 @@ publishes no OpenAPI document, and no page is JSON, so nothing is read with the 
 The script declares its snapshot, ``SNAPSHOT``, to core's frame, ``xippios.core.refresh``,
 which fetches every page before it writes anything, checks the attribution, writes the
 files and ``FETCHED.md`` and compares them in ``--check`` (conventions §3; sdk-core
-ADR-0062). Every request goes through the package's own client,
-``xippios.usda.nass._client.client``, so the documentation's host, the API's own, takes the
-API's pace, and no page is a keyed sample, so the frame sends no key. The script's own code
-is ``reduce`` and its declaration: the pages, the attribution, the words the attribution
-check reads past (``VOCABULARY``) and how the pages are captured. ``reduce`` converts with
-``markdownify`` and ``pypdf``, the source's own dependencies, pinned in the dev group of
-``pyproject.toml``, since the script runs in the project's environment. No key is needed or
-read. A run sends 3 requests, one a page, and the frame asks a page once more at most, after
-a network error or a 5xx, so 6 at most; ``--check`` sends as many and writes nothing.
+ADR-0062). Every request goes through a client of the package's own configuration,
+``xippios.usda.nass._client.config``, so the documentation's host, the API's own, takes the
+API's pace, and the client holds no key, since no page is a keyed sample. The script's own
+code is ``reduce``, the client's ``RequestBudget`` and its declaration: the pages, the
+attribution, the words the attribution check reads past (``VOCABULARY``) and how the pages
+are captured. ``reduce`` converts with ``markdownify`` and ``pypdf``, the source's own
+dependencies, pinned in the dev group of ``pyproject.toml``, since the script runs in the
+project's environment. No key is needed or read.
+
+A run sends 3 requests, one a page, and 6 at most, ``MOST``: the frame asks a page once
+more after a network error, a 5xx or a 429, and follows a redirect on a page's host, up to
+10 for one request, each a request, so the client refuses the seventh request before it is
+sent, and the run stops with nothing written. ``--check`` sends as many and writes nothing.
 Run from the repository root::
 
     uv run python scripts/refresh_upstream.py            # fetch, then write the snapshot
@@ -33,17 +37,20 @@ Run from the repository root::
 """
 
 import html
+from dataclasses import replace
 from importlib.metadata import version
 from io import BytesIO
 from pathlib import Path
 from typing import Any
 
+import httpx
 from markdownify import ATX, MarkdownConverter
 from pypdf import PdfReader
 from pypdf.errors import PyPdfError
+from xippios.core import AsyncClient, RateLimitError
 from xippios.core.refresh import Page, Response, Snapshot, Statement, changed, decode, run
 
-from xippios.usda.nass._client import client
+from xippios.usda.nass._client import SOURCE, config
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS_URL = "https://quickstats.nass.usda.gov/api"
@@ -59,6 +66,50 @@ PAGES: tuple[Page, ...] = (
     Page(GLOSSARY_URL, "glossary.md", note="the PDF's text read by pypdf, a fenced block a page"),
 )
 """Every page the snapshot records, in the order of ``FETCHED.md``'s rows."""
+
+MOST = 2 * len(PAGES)
+"""The most requests a run sends, 6: each page and the one retry that core's frame asks of it
+after a network error, a 5xx or a 429. A redirect on a page's host, which the frame follows
+and counts, spends one of them too, so a run that would send a seventh request stops before
+it is sent, with nothing written."""
+
+
+class RequestBudget:
+    """The ``before_request`` of the script's client: ``most`` requests, then no more.
+
+    The client calls it once a call, before the call's request is sent, and core's frame
+    sends each request of a run as a call of its own, which the client never repeats, a
+    redirect that the frame follows and its retry each one, so ``sent`` counts the run's
+    requests. Past ``most`` it raises a
+    ``RateLimitError`` before the request is sent, as core's ``QuotaPolicy`` refuses a
+    request into a spent quota, and the frame stops the run with the error, before anything
+    is written, and prints the requests sent.
+    """
+
+    def __init__(self, most: int) -> None:
+        self.most = most
+        self.sent = 0
+
+    def __call__(self, request: httpx.Request) -> None:
+        """Count ``request``, or refuse it where ``most`` requests were sent."""
+        if self.sent >= self.most:
+            raise RateLimitError(
+                f"the script sends at most {self.most} requests a run, each page once and "
+                "once more after a failure, a redirect counted, so the next is not sent",
+                source=SOURCE,
+            )
+        self.sent += 1
+
+
+def budgeted(most: int = MOST) -> AsyncClient:
+    """A client for one run: the package's configuration with a ``RequestBudget`` of ``most``.
+
+    It keeps the package's pace and error mapping, and holds no key, since no page is a keyed
+    sample. The budget counts every request of the client's life, so each run takes a client
+    of its own: the command line runs once, and a test builds one for each run.
+    """
+    return AsyncClient(replace(config, before_request=RequestBudget(most)))
+
 
 _TERMS = "the Terms of Service tab of the api page, and a copy in its key request form"
 ATTRIBUTION: tuple[Statement, ...] = (
@@ -260,21 +311,22 @@ def reduce(page: Page, response: Response) -> bytes:
 
 
 CAPTURE = (
-    "Both pages are server-rendered HTML; the api page's four tabs and the pop-ups of its "
-    "Usage tab are all in the page as served and shown by script. Each page's "
-    f"`div#indexbody` is converted to Markdown with markdownify {version('markdownify')} "
+    "The api page and param_define are server-rendered HTML; the api page's four tabs and "
+    "the pop-ups of its Usage tab are all in the page as served and shown by script. The "
+    f"`div#indexbody` of each is converted to Markdown with markdownify {version('markdownify')} "
     f"(Beautiful Soup {version('beautifulsoup4')}, html.parser), headings, lists, code and "
     "tables kept and underscores left unescaped, so that names read as upstream writes "
     "them. The masthead, the menu bar and the scripts outside it are left out, and so are, "
     "inside it, the api page's tab menu, the pop-ups' Close(X) controls, the key request "
     "form (its fields, its agreement question and a copy of the terms, which the script "
-    "checks against the Terms of Service tab) and the head of the Word document both pages "
-    "embed. The column-definitions table, which the api page embeds whole from param_define, "
-    "has merged cells, its four dimension rows spanning all three columns, so both files "
-    "keep it as HTML (conventions §3): its rows, and its cells with their colspan and their "
-    "text, whitespace collapsed and Word's styling left out.\n\n"
+    "checks against the Terms of Service tab) and the head of the Word document that both "
+    "HTML pages embed. The column-definitions table, which the api page embeds whole from "
+    "param_define, has merged cells, its four dimension rows spanning all three columns, so "
+    "api.md and param_define.md keep it as HTML (conventions §3): its rows, and its cells "
+    "with their colspan and their text, whitespace collapsed and Word's styling left out."
+    "\n\n"
     "The attribution check reads a page's visible text, so the 2008 copyright footer that "
-    "both pages keep commented out is not recorded as stated. It reads past the api page's "
+    "both HTML pages keep commented out is not recorded as stated. It reads past the api page's "
     "three references to the recorded terms, its tab menu's label, the Introduction's "
     "agreement and the key form's question, and past two sentences of the terms that say "
     "terms and conditions, none of which states anything new.\n\n"
@@ -296,9 +348,10 @@ SNAPSHOT = Snapshot(
     capture=CAPTURE,
     out=ROOT / "docs/upstream",
     reduce=reduce,
-    client=client,
+    client=budgeted(),
 )
-"""The snapshot, as core's frame runs it through the package's client (sdk-core ADR-0062)."""
+"""The snapshot, as core's frame runs it through a client of the package's configuration
+that sends ``MOST`` requests at most (sdk-core ADR-0062)."""
 
 
 if __name__ == "__main__":

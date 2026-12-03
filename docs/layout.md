@@ -41,8 +41,9 @@ tests/
                      timeout of 300 seconds, a full run's ten requests and its stop
   test_refresh_upstream.py   the snapshot script's declaration: its three pages, the
                      converters, the glossary's text read from its PDF and its stop, the
-                     attribution, the package's client, and a run's three requests, six
-                     at most, and its stop
+                     attribution, the client of the package's configuration, and a run's
+                     three requests, six at most, the seventh refused before it is sent,
+                     and its stop
   test_observed.py   docs/upstream/OBSERVED.md: each note's probe and the dates of its
                      samples, and no date of an answer in the package's own text
 docs/upstream/       api.md and param_define.md, the two HTML pages converted to Markdown,

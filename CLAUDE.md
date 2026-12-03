@@ -116,19 +116,25 @@ does with it and cites a note by its heading.
   `packaged`. No list declares an enum, so the frame leaves `enums.py` alone and the package
   ships none. After a refresh of the snapshot, `scripts/refresh_reference.py --only
   columns` writes the column table again with the snapshot's time and sends nothing.
-- `models.VALUE_CODES` holds each code that Quick Stats prints in `Value` and `CV (%)` in
-  place of a figure, `(D)` among them, with the words of the Quick Stats Glossary,
-  `docs/upstream/glossary.md`, and a test holds it against that page (sdk-core ADR-0061,
-  decision 12). An answer of `get_data`, split or not, says in `meta.notes` what each code
-  that its records print means, one note a code with the records that print it, and names
-  a code that the glossary lacks (sdk-core ADR-0067, decision 1). The note stands where the
+- `models.VALUE_CODES` holds the eight codes of the Quick Stats Glossary,
+  `docs/upstream/glossary.md`, that a record may print in `Value` and `CV (%)` in place of
+  a figure, with the glossary's words, and a test holds it against that page (sdk-core
+  ADR-0061, decision 12). The recordings print `(D)` alone, in the Census ("A code in
+  Value is padded with spaces"), and the other seven stand by the glossary; the docstrings
+  of `value`, `value_number`, `cv_percent` and `cv_percent_number` give `(D)` with its
+  meaning. An answer of `get_data`, split or not, says in `meta.notes` what each code that
+  its records print means, one note a code with the records that print it, and names a
+  code that the glossary lacks (sdk-core ADR-0067, decision 1). The note stands where the
   MCP cap cuts the records, as it cuts the three withheld counties of the recorded Census
-  answer ("A code in Value is padded with spaces").
+  answer.
 - The snapshot script reads the glossary's PDF with pypdf, the source's own dependency,
   pinned in the dev group beside markdownify, and keeps each page's text in a fenced block;
   a glossary with no section Abbreviations stops the run before anything is written. A run
-  sends 3 requests, one a page, and 6 at most, since core's frame asks a page once more
-  after a network error or a 5xx.
+  sends 3 requests, one a page, and 6 at most: core's frame asks a page once more after a
+  network error, a 5xx or a 429, and follows a redirect on a page's host, up to 10 for one
+  request, each a request, so the script's client, a `budgeted` one of the package's
+  configuration, refuses the seventh before it is sent and the run stops with nothing
+  written.
 - `get_data(split_by_year=True)` splits one call into at most `tasks.SPLIT.value` years,
   core's `Ceiling`: 20 in Python and over HTTP, 11 on the MCP server by default, whose
   `--split-years` sets 1 to 20. One year costs two keyed requests, its count and its data,
