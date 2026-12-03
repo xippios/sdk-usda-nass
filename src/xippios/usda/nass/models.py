@@ -9,10 +9,10 @@ string, because a suppression code such as ``"(D)"`` is information; ``value_num
 is its parsed form and travels as a JSON number, and ``cv_percent`` and
 ``cv_percent_number`` stand so too (conventions §3). Each code field declares by
 ``NamedBy`` the field beside it in which Quick Stats sends the code's name (conventions
-§4; sdk-core ADR-0067, decision 6). Column meanings are in
-``docs/upstream/param_define.md``; the response shapes in ``api.md`` and the recorded
-fixtures. None of those columns is a personal identifier, so ``QuickStatsRecord`` keeps
-every one.
+§4; sdk-core ADR-0067, decision 6). Column meanings are those that ``list_columns`` answers,
+each a ``Column``, from ``docs/upstream/param_define.md``; the response shapes are in
+``api.md`` and the recorded fixtures. None of those columns is a personal identifier, so
+``QuickStatsRecord`` keeps every one.
 """
 
 from collections.abc import Mapping
@@ -23,17 +23,34 @@ from typing import Annotated
 from pydantic import Field, computed_field, field_validator
 from xippios.core import NamedBy, UpstreamModel, parse_decimal
 
-__all__ = ["ApiGetResponse", "Filters", "GetCountsResponse", "QuickStatsRecord"]
+__all__ = ["ApiGetResponse", "Column", "Filters", "GetCountsResponse", "QuickStatsRecord"]
 
 Filters = Mapping[str, str | int]
 """Quick Stats query parameters, as upstream names them.
 
-Keys are column names from ``docs/upstream/param_define.md`` (``commodity_desc``,
+Keys are the column names that ``list_columns`` answers (``commodity_desc``,
 ``state_alpha``, ``year``, ...), optionally suffixed with an operator: ``__LE``, ``__LT``,
 ``__GT``, ``__GE``, ``__LIKE``, ``__NOT_LIKE``, ``__NE``. Example:
 ``{"commodity_desc": "CORN", "year__GE": 2012, "state_alpha": "VA"}``. Upstream ignores
 unknown column names rather than rejecting them; the tasks validate keys first.
 """
+
+
+class Column(UpstreamModel):
+    """One column of Quick Stats, as its page of column definitions describes it.
+
+    Attributes:
+        column: The column's name, which a filter's key and ``list_param_values`` take.
+        dimension: The heading that the page sets the column under: the What, Where or When
+            dimension or the data value.
+        max_length: The maximum length of the column's value, as the page gives it.
+        definition: The page's definition of the column, its text.
+    """
+
+    column: str
+    dimension: str
+    max_length: int
+    definition: str
 
 
 class GetCountsResponse(UpstreamModel):

@@ -20,7 +20,7 @@ async def get_param_values(param: str) -> Answer[list[str]]:
     """Call ``get_param_values`` for one Quick Stats parameter.
 
     Args:
-        param: A column name from ``docs/upstream/param_define.md``, e.g. ``"sector_desc"``.
+        param: A column's name, as ``list_columns`` answers it, e.g. ``"sector_desc"``.
 
     Returns:
         The values, in upstream order, e.g. ``["ANIMALS & PRODUCTS", "CROPS"]``, with

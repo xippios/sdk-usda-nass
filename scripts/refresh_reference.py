@@ -1,7 +1,7 @@
 """Refresh the packaged reference data from upstream (``/refresh-reference-data``).
 
 The script declares its lists to core's frame, ``xippios.core.refresh``, in one ``Lists``
-(sdk-core ADR-0062): one ``Listed`` per packaged list, the nine parameter lists of
+(sdk-core ADR-0062): the column table and one ``Listed`` per parameter list, the nine of
 ``PACKAGED_PARAMS``, each fetched by one ``get_param_values`` call through the layer-1
 wrapper (never the task, which would answer from the package) and stamped with the
 wrapper's ``retrieved_at``, its values as records of one field named by the parameter
@@ -10,45 +10,47 @@ once and counted, and writes the packaged files with ``PackagedList.write`` and 
 provenance rows of ``reference/README.md``; no list declares an enum, so the frame leaves
 ``enums.py`` alone and the package ships none.
 
-The script's own code is the fetch, ``columns.csv`` and the read timeout. ``columns.csv`` is
-rebuilt from the column table in ``docs/upstream/param_define.md``, which the snapshot keeps
-as HTML (conventions §3): the declaration's ``before`` parses the table before the first
-request, so a snapshot the parser cannot read stops the run before anything is sent, and
-its ``after`` writes the file once every list was fetched, on a full run alone. The client
-waits ``READ_TIMEOUT`` for an answer around the run. Run from the repository root with the
-API key in the environment, since every Quick Stats endpoint takes it::
+The script's own code is the fetch, the column table and the read timeout. No operation
+serves the table: ``read_columns`` makes it from the snapshot, the HTML table in
+``docs/upstream/param_define.md`` (conventions §3) and the page's row in ``FETCHED.md``, and
+sends nothing. It stands first in ``LISTS``, so a snapshot that the parser cannot read stops
+a full run before its first request. The client waits ``READ_TIMEOUT`` for an answer around
+the run. Run from the repository root with the API key in the environment, since every Quick
+Stats endpoint takes it::
 
     uv run python scripts/refresh_reference.py
 
 A full run sends 9 requests, one ``get_param_values`` per packaged parameter, each sent
 once with no retry; Quick Stats reports no quota left (``QUOTA_HEADER``). The frame's
-``--only <list> [<list> ...]`` fetches the named lists alone and keeps every other file,
-``columns.csv`` among them, and its ``--render-only`` writes the provenance rows from the
-packaged files without a request and without a key.
+``--only <list> [<list> ...]`` fetches the named lists alone and keeps every other file, so
+``--only columns``, run after each refresh of the snapshot, sends no request and takes no
+key. Its ``--render-only`` writes the provenance rows from the packaged files without a
+request and without a key.
 """
 
-import csv
-import io
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import replace
+from datetime import datetime
 from functools import partial
 from html.parser import HTMLParser
 from pathlib import Path
+from typing import Any
 
 from xippios.core import AsyncClient, PackagedList
 from xippios.core.refresh import Listed, Lists, run
 
 from xippios.usda.nass import api
 from xippios.usda.nass._client import client
-from xippios.usda.nass.params import PACKAGE, PACKAGED_PARAMS
+from xippios.usda.nass.params import COLUMNS, PACKAGE, PACKAGED_LISTS, PACKAGED_PARAMS
 
 ROOT = Path(__file__).resolve().parents[1]
-REFERENCE = ROOT / "src/xippios/usda/nass/reference"
 PARAM_DEFINE = ROOT / "docs/upstream/param_define.md"
-COLUMNS = REFERENCE / "columns.csv"
-
+FETCHED = ROOT / "docs/upstream/FETCHED.md"
+PARAM_DEFINE_URL = "https://quickstats.nass.usda.gov/param_define"
+"""The page of the column definitions, the column table's ``endpoint``: no operation of the
+API serves the table (sdk-core ADR-0041, decision 1)."""
 
 QUOTA_HEADER: str | None = None
 """The response header in which upstream reports the requests left in its quota: none,
@@ -70,7 +72,6 @@ _ARTIFACTS = {
     "value": "Value",
 }
 _HEADER = ["Column or Header Name", "Max Length", "Definition"]
-_FIELDS = ["column", "dimension", "max_length", "definition"]
 
 
 class _TableRows(HTMLParser):
@@ -110,26 +111,26 @@ class _TableRows(HTMLParser):
             self._cell.append(data)
 
 
-def columns_from_snapshot() -> list[dict[str, str]]:
+def columns_from_snapshot() -> list[dict[str, Any]]:
     """Column name, dimension, max length and definition from the snapshot's HTML table.
 
     The first ``<tr>`` is the header; a ``<tr>`` of one ``colspan="3"`` cell names the
-    dimension of the rows below it; every other row is one column. The search page's
-    header in parentheses after a column name is dropped, and ``_ARTIFACTS`` maps the
-    names upstream prints differently from the data.
+    dimension of the rows below it; every other row is one column, its max length a whole
+    number. The search page's header in parentheses after a column name is dropped, and
+    ``_ARTIFACTS`` maps the names upstream prints differently from the data.
     """
     table = _TableRows()
     table.feed(PARAM_DEFINE.read_text(encoding="utf-8"))
     table.close()
     if not table.rows or [text for text, _ in table.rows[0]] != _HEADER:
         raise SystemExit(f"no HTML column table headed {_HEADER} in {PARAM_DEFINE}")
-    rows: list[dict[str, str]] = []
+    rows: list[dict[str, Any]] = []
     dimension = ""
     for cells in table.rows[1:]:
         if len(cells) == 1 and cells[0][1] == len(_HEADER):
             dimension = cells[0][0]
             continue
-        if len(cells) != len(_HEADER) or not dimension:
+        if len(cells) != len(_HEADER) or not dimension or not cells[1][0].isdecimal():
             raise SystemExit(f"unexpected row in {PARAM_DEFINE}: {[text for text, _ in cells]}")
         (column, _), (max_length, _), (definition, _) = cells
         raw = re.sub(r"\s*\(.*\)$", "", column)
@@ -138,7 +139,7 @@ def columns_from_snapshot() -> list[dict[str, str]]:
             {
                 "column": name,
                 "dimension": dimension,
-                "max_length": max_length,
+                "max_length": int(max_length),
                 "definition": definition,
             }
         )
@@ -147,13 +148,29 @@ def columns_from_snapshot() -> list[dict[str, str]]:
     return rows
 
 
-def columns_csv(rows: list[dict[str, str]]) -> str:
-    """``columns.csv`` as committed: a header line, then one line per column, CRLF-ended."""
-    buffer = io.StringIO(newline="")
-    writer = csv.DictWriter(buffer, fieldnames=_FIELDS)
-    writer.writeheader()
-    writer.writerows(rows)
-    return buffer.getvalue()
+def snapshot_fetched() -> datetime:
+    """When the snapshot of the column definitions was fetched, from its row in ``FETCHED.md``."""
+    row = re.search(
+        rf"^\| {re.escape(PARAM_DEFINE.name)} \| {re.escape(PARAM_DEFINE_URL)} \| (\S+) \|",
+        FETCHED.read_text(encoding="utf-8"),
+        flags=re.MULTILINE,
+    )
+    if row is None:
+        raise SystemExit(f"{FETCHED} has no row for {PARAM_DEFINE.name} at {PARAM_DEFINE_URL}")
+    return datetime.fromisoformat(row[1])
+
+
+def read_columns() -> PackagedList:
+    """The column table as the committed snapshot holds it, without a request.
+
+    It carries the snapshot's time and not the run's, since the page was read then.
+    """
+    return PackagedList(
+        param=COLUMNS,
+        endpoint=PARAM_DEFINE_URL,
+        fetched=snapshot_fetched(),
+        records=columns_from_snapshot(),
+    )
 
 
 async def fetch_param(param: str) -> PackagedList:
@@ -167,50 +184,31 @@ async def fetch_param(param: str) -> PackagedList:
     )
 
 
-class ColumnsCsv:
-    """``columns.csv``, made from the snapshot's column table and written on a full run.
-
-    The declaration's ``before`` hook parses the table before the first request, and its
-    ``after`` hook writes the file once every list was fetched, so ``--only`` keeps it as it
-    is.
-    """
-
-    def __init__(self) -> None:
-        self.text: str | None = None
-
-    def before(self) -> None:
-        """Parse the snapshot's column table; a table the parser cannot read stops the run."""
-        self.text = columns_csv(columns_from_snapshot())
-
-    def after(self, written: Mapping[str, PackagedList]) -> None:
-        """Write ``columns.csv`` once every list was fetched, else keep it as it is."""
-        if self.text is None or set(written) != set(PACKAGED_PARAMS):
-            return
-        COLUMNS.write_text(self.text, encoding="utf-8", newline="")
-        print("columns.csv rebuilt from docs/upstream/param_define.md")  # noqa: T201
-
-
-COLUMNS_CSV = ColumnsCsv()
-
 LISTS = Lists(
     package=PACKAGE,
-    lists=tuple(
+    lists=(
         Listed(
-            param,
-            partial(fetch_param, param),
-            endpoint="get_param_values",
-            origin=f"`GET /api/get_param_values?param={param}`",
-        )
-        for param in PACKAGED_PARAMS
+            COLUMNS,
+            read_columns,
+            endpoint=PARAM_DEFINE_URL,
+            origin=f"`docs/upstream/{PARAM_DEFINE.name}` (snapshot of {PARAM_DEFINE_URL})",
+        ),
+        *(
+            Listed(
+                param,
+                partial(fetch_param, param),
+                endpoint="get_param_values",
+                origin=f"`GET /api/get_param_values?param={param}`",
+            )
+            for param in PACKAGED_PARAMS
+        ),
     ),
-    packaged=PACKAGED_PARAMS,
+    packaged=PACKAGED_LISTS,
     client=client,
     quota_header=QUOTA_HEADER,
-    before=COLUMNS_CSV.before,
-    after=COLUMNS_CSV.after,
 )
-"""The nine packaged parameter lists as the frame fetches and writes them, none with an enum,
-and ``columns.csv`` beside them through the two hooks (sdk-core ADR-0062)."""
+"""The column table and the nine parameter lists as the frame fetches and writes them, none
+with an enum (sdk-core ADR-0062)."""
 
 
 @contextmanager

@@ -46,10 +46,17 @@ from xippios.usda.nass.errors import (
     SPLIT_CEILING,
     QueryTooLarge,
 )
-from xippios.usda.nass.models import Filters, QuickStatsRecord
-from xippios.usda.nass.params import PACKAGE, PACKAGED_PARAMS, validate_filters
+from xippios.usda.nass.models import Column, Filters, QuickStatsRecord
+from xippios.usda.nass.params import (
+    COLUMNS,
+    PACKAGE,
+    PACKAGED_PARAMS,
+    check_column,
+    columns,
+    validate_filters,
+)
 
-__all__ = ["count_data", "get_data", "list_param_values"]
+__all__ = ["count_data", "get_data", "list_columns", "list_param_values"]
 
 # A task named here is Python-only: no tool, no route; the adapters skip it (sdk-core ADR-0040,
 # decision 4).
@@ -58,8 +65,10 @@ BULK_TASKS: frozenset[str] = frozenset()
 MCP_INSTRUCTIONS = (
     "USDA NASS Quick Stats via xippios. "
     "Tools are read-only. "
-    "Where list tools (usda_nass_list_*) exist, call them first to find valid values, "
-    "then query."
+    "Call usda_nass_list_columns first, for the columns and operators that a filter takes, "
+    "then usda_nass_list_param_values for the values of a column, then usda_nass_count_data "
+    "for the number of records that the filters match, then usda_nass_get_data for the "
+    "records."
 )
 """The read server's instructions for agents, which core's tool set reads from here."""
 
@@ -93,7 +102,8 @@ keeps every other for a day (ADR-0061, decision 9). ``get_data`` stays unpaged: 
 continuation would send its count and its data again, and its answer can pass the cache's
 bound. Its cap keeps the family's 200 rows or 64 KB, with a note of its own that names
 the filters that narrow a query, since the default note promises none (sdk-core ADR-0038,
-decision 3). ``count_data`` keeps the default, 200 rows or 64 KB, with core's note.
+decision 3). ``count_data`` and ``list_columns``, whose 39 columns it holds whole, keep the
+default, 200 rows or 64 KB, with core's note.
 """
 
 SPLIT = Ceiling(
@@ -192,8 +202,10 @@ async def count_data_async(filters: Filters) -> Result[int]:
             (``"va"`` counts what ``"VA"`` counts), and is sent as given; another raises
             ``UnknownCode`` before anything is sent, naming the list, its fetch date and
             the closest known values, or pointing at ``list_param_values`` (the tool
-            ``usda_nass_list_param_values``) when none is close.
-            Columns are the What, Where and When dimensions, for example
+            ``usda_nass_list_param_values``) when none is close, and an integer for one
+            raises ``InvalidRequestError`` before anything is sent, since its list holds
+            text. ``list_columns`` (the tool ``usda_nass_list_columns``) lists every column
+            with its definition. Columns are the What, Where and When dimensions, for example
             ``commodity_desc`` (``"CORN"``), ``statisticcat_desc`` (``"AREA PLANTED"``),
             ``agg_level_desc`` (``"STATE"``, ``"COUNTY"``), ``state_alpha`` (``"VA"``),
             ``year`` (``2012``), ``freq_desc`` (``"ANNUAL"``). Operators are suffixes:
@@ -400,7 +412,8 @@ async def get_data_async(
             unknown value of a packaged parameter raises ``UnknownCode`` naming the
             list, its fetch date and the closest known values, or pointing at
             ``list_param_values`` (the tool ``usda_nass_list_param_values``) when none
-            is close. A query that stays well under the limit names the commodity, the
+            is close, and an integer for one raises ``InvalidRequestError``, since its
+            list holds text. A query that stays well under the limit names the commodity, the
             statistic, the level and the time, e.g.
             ``{"commodity_desc": "CORN", "statisticcat_desc": "AREA PLANTED",
             "agg_level_desc": "STATE", "state_alpha": "VA", "year": 2012}``. Quick Stats
@@ -480,6 +493,22 @@ async def get_data_async(
     return Result(data=data, meta=_meta("api_GET", request, retrieved, total=total, notes=notes))
 
 
+async def list_columns_async() -> Result[list[Column]]:
+    """List the 39 columns of Quick Stats that a filter can name, with their definitions.
+
+    Answered from data packaged with this version, with no upstream call. ``column`` is the
+    name that ``filters`` of ``count_data`` and ``get_data`` and ``param`` of
+    ``list_param_values`` take, ``dimension`` the What, Where, When or data value heading it
+    stands under, ``max_length`` the maximum length of its value and ``definition``
+    upstream's text. A filter's key is a column alone, for an equal value, or a column with
+    one of seven operators as its suffix, as in ``year__GE``: ``__LE`` (<=), ``__LT`` (<),
+    ``__GT`` (>), ``__GE`` (>=), ``__LIKE`` (like), ``__NOT_LIKE`` (not like), ``__NE`` (not
+    equal). ``meta.endpoint`` is the URL of upstream's page of column definitions and
+    ``meta.retrieved_at`` the time that page was fetched.
+    """
+    return Result(data=columns(), meta=PackagedList.load(PACKAGE, COLUMNS).meta(SOURCE))
+
+
 async def list_param_values_async(param: str) -> Result[list[str]]:
     """List every value a Quick Stats filter parameter can take, to form valid queries.
 
@@ -494,9 +523,12 @@ async def list_param_values_async(param: str) -> Result[list[str]]:
     Args:
         param: A Quick Stats column name, e.g. ``"statisticcat_desc"`` or ``"unit_desc"``
             (packaged), or ``"commodity_desc"``, ``"short_desc"``, ``"county_name"``,
-            ``"year"`` (fetched live). Definitions are in
-            ``docs/upstream/param_define.md``.
+            ``"year"`` (fetched live). ``list_columns`` (the tool
+            ``usda_nass_list_columns``) lists every column with its definition; a name it
+            lacks raises ``InvalidRequestError`` before anything is sent, naming the closest
+            columns.
     """
+    check_column(param)
     if param in PACKAGED_PARAMS:
         packaged = PackagedList.load(PACKAGE, param)
         meta = packaged.meta(SOURCE, request={"param": param})
@@ -513,4 +545,5 @@ async def list_param_values_async(param: str) -> Result[list[str]]:
 
 count_data = sync(count_data_async)
 get_data = sync(get_data_async)
+list_columns = sync(list_columns_async)
 list_param_values = sync(list_param_values_async)

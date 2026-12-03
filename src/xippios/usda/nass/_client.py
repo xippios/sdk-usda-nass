@@ -19,7 +19,6 @@ from xippios.core import (
     AsyncClient,
     ClientConfig,
     EnvVar,
-    InvalidRequestError,
     KeyAuth,
     MemoryCache,
     NotFoundError,
@@ -66,12 +65,13 @@ def _no_value(param: str, request: str) -> XippiosError:
 
     A name that no column of the packaged table holds is upstream's refusal of the call as
     given, an ``InvalidRequestError`` that names the closest columns as ``validate_filters``
-    does (conventions §5; sdk-core ADR-0007, amendment 2026-11-18, point b). A column of the
-    table that upstream lists no values of is a code the packaged table holds and upstream's
-    live answer lacks, a ``NotFoundError``.
+    does (conventions §5; sdk-core ADR-0007, amendment 2026-11-18, point b); the task refuses
+    it before a request, so a caller of the wrapper alone meets it. A column of the table
+    that upstream lists no values of is a code the packaged table holds and upstream's live
+    answer lacks, a ``NotFoundError``.
     """
     # Imported here, as ``QueryTooLarge`` is: ``params`` imports ``SOURCE`` from this module.
-    from xippios.usda.nass.params import column_hint, columns
+    from xippios.usda.nass.params import columns, unknown_column
 
     if any(column.column == param for column in columns()):
         return NotFoundError(
@@ -79,11 +79,7 @@ def _no_value(param: str, request: str) -> XippiosError:
             'with "no value"',
             source=SOURCE,
         )
-    return InvalidRequestError(
-        f"{param!r} is not a Quick Stats column{column_hint(param)} {request} answered HTTP 400 "
-        'with "no value". Columns are defined in docs/upstream/param_define.md.',
-        source=SOURCE,
-    )
+    return unknown_column(param, f'{request} answered HTTP 400 with "no value".')
 
 
 def classify(response: httpx.Response) -> XippiosError | None:
