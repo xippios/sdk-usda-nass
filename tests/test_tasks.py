@@ -2382,7 +2382,7 @@ async def test_upstream_answers_the_data_of_year_ge_with_year_le_as_year_ge_alon
 ) -> None:
     """Characterisation at layer 1: ``api_GET`` reads the pair as ``get_counts`` does. Iowa's
     corn prices from 2023 to 2023 come with those of every year since, 49 records in place of
-    the 13 that 2023 holds."""
+    the 13 that 2023 holds. The data got the pair in this order alone and no ``year__LT``."""
     route = replay_fixture("api_get", "corn_price_received_ia_year_ge_2023_le_2023")
     records = (await api.api_get({**PRICES_FILTERS, "year__LE": 2023})).payload.data
     assert sent_urls(route)[0].endswith(f"&year__GE=2023&year__LE=2023&format=JSON&key={REDACTED}")
@@ -2393,11 +2393,12 @@ async def test_upstream_answers_the_data_of_year_ge_with_year_le_as_year_ge_alon
 
 
 @pytest.mark.anyio
-async def test_upstream_keeps_one_bound_on_week_ending_too(
+async def test_upstream_holds_the_lower_of_two_bounds_on_week_ending_alone(
     replay_fixture: ReplayFixture, fixtures_dir: Path
 ) -> None:
-    """Characterisation at layer 1: of two bounds on ``week_ending`` the data keeps the lower,
-    so one bound a query is no matter of ``year`` alone. Of the eleven recorded weeks, 3 lie
+    """Characterisation at layer 1: of two bounds on ``week_ending`` the data holds the lower
+    alone, on ``week_ending`` as on ``year``; neither bound was sent alone, so whether
+    ``week_ending__LE`` is read at all stays open. Of the eleven recorded weeks, 3 lie
     between the bounds, 6 under the upper alone and 8 over the lower alone, and the answer is
     those 8."""
     replay_fixture("api_get", "corn_progress_planted_ia_2024_week_ending")
@@ -2413,12 +2414,15 @@ async def test_upstream_keeps_one_bound_on_week_ending_too(
 
 
 @pytest.mark.anyio
-async def test_upstream_reads_a_column_given_twice_as_alternatives(
-    replay_fixture: ReplayFixture,
+async def test_upstream_counts_a_column_given_twice_otherwise_than_its_second_value(
+    replay_fixture: ReplayFixture, fixtures_dir: Path
 ) -> None:
     """Characterisation at layer 1: ``state_alpha=VA&state_alpha=IA`` counts 14 corn prices of
-    2023, where Iowa alone counts 13, so neither value replaced the other. ``Filters`` holds
-    one value a key, so the query goes to the client as the wrapper hands it on."""
+    2023, where Iowa alone counted 13, and the data of the same day still holds Iowa's 13 of
+    2023. The reading is that the two states are alternatives, with one record for Virginia,
+    whose count alone was not sent, so 14 also fits a query that keeps ``VA`` and drops
+    ``IA``. ``Filters`` holds one value a key, so the query goes to the client as the wrapper
+    hands it on."""
     both = replay_fixture(
         "get_counts", "corn_price_received_va_and_ia_2023", match_params=["state_alpha"]
     )
@@ -2433,14 +2437,20 @@ async def test_upstream_reads_a_column_given_twice_as_alternatives(
     )
     assert "&state_alpha=VA&state_alpha=IA&" in sent_urls(both)[0]
     assert (answer.payload.count, iowa) == (14, 13)
+    fixture = load_fixture(
+        fixtures_dir / "api_get" / "corn_price_received_ia_year_ge_2023_le_2023.json"
+    )
+    same_day = ApiGetResponse.model_validate_json(fixture.response.content).data
+    assert len([record for record in same_day if record.year == 2023]) == iowa
 
 
 @pytest.mark.anyio
 async def test_upstream_counts_no_corn_yield_of_a_county_outside_the_domain_total(
     replay_fixture: ReplayFixture,
 ) -> None:
-    """Characterisation at layer 1: no corn yield by county stands under a ``domain_desc``
-    other than ``TOTAL``, in any year or state."""
+    """Characterisation at layer 1: corn yields by county count 0 under a ``domain_desc``
+    other than ``TOTAL``, in any year or state. The reading is that each stands under
+    ``TOTAL``; the same filters without ``domain_desc__NE`` were not counted."""
     replay_fixture("get_counts", "corn_yield_county_domain_not_total")
     yields: dict[str, str | int] = {
         "commodity_desc": "CORN",
