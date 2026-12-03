@@ -12,6 +12,7 @@ request but to a route of respx, and a run writes under ``tmp_path`` alone.
 """
 
 import importlib.util
+import time
 import tomllib
 from collections.abc import Callable
 from dataclasses import replace
@@ -239,22 +240,23 @@ def composed_pages() -> dict[str, httpx.Response]:
 
 
 def serve(
-    respx_mock: respx.MockRouter, failures: dict[str, int] | None = None
+    respx_mock: respx.MockRouter, failures: dict[str, int] | None = None, status: int = 503
 ) -> dict[str, respx.Route]:
-    """Each page's route, which answers HTTP 503 as often as ``failures`` gives for it, then
-    its composed page.
+    """Each page's route, which answers ``status``, HTTP 503 or HTTP 429 with a
+    ``Retry-After`` of 0, as often as ``failures`` gives for it, then its composed page.
 
-    NOT RECORDED: the 503 is a body of no shape that NASS was seen to send, to show that the
-    frame of core retries a page once and stops at its second failure (conventions §10,
-    kind 5)."""
+    NOT RECORDED: the 503 and the 429 are bodies of no shape that NASS was seen to send, to
+    show that the frame of core retries a page once and stops at its second failure
+    (conventions §10, kind 5)."""
     pages = composed_pages()
     left = dict(failures or {})
+    headers = {"Retry-After": "0"} if status == 429 else {}
 
     def answer(url: str) -> Callable[[httpx.Request], httpx.Response]:
         def respond(request: httpx.Request) -> httpx.Response:
             if left.get(url, 0) > 0:
                 left[url] -= 1
-                return httpx.Response(503)
+                return httpx.Response(status, headers=headers)
             page = pages[url]
             return httpx.Response(page.status_code, content=page.content, headers=page.headers)
 
@@ -307,12 +309,20 @@ def test_a_run_sends_one_request_a_page_and_a_check_as_many(
     assert {path.name: path.read_bytes() for path in out.iterdir()} == written
 
 
+@pytest.mark.parametrize("status", [503, 429])
 def test_a_run_asks_each_page_once_more_at_most(
-    snapshot: Snapshot, respx_mock: respx.MockRouter, capsys: pytest.CaptureFixture[str]
+    status: int,
+    snapshot: Snapshot,
+    respx_mock: respx.MockRouter,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The run's most: each page fails once with HTTP 503 and is asked once more, so a run
-    sends 6 requests, and a ``--check`` as many, and still writes every file."""
-    routes = serve(respx_mock, failures={API: 1, PARAM_DEFINE: 1, GLOSSARY: 1})
+    """The run's most: each page fails once with HTTP 503, or HTTP 429, which the frame
+    retries after the wait that the client's retry policy gives it, and is asked once more,
+    so a run sends 6 requests, and a ``--check`` as many, and still writes every file. The
+    frame's waits are not slept, so that the run takes no time."""
+    monkeypatch.setattr(time, "sleep", lambda seconds: None)
+    routes = serve(respx_mock, failures={API: 1, PARAM_DEFINE: 1, GLOSSARY: 1}, status=status)
     assert run(snapshot, []) == 0
     assert calls(routes) == [2, 2, 2]
     assert "6 requests sent, each redirect and retry counted" in capsys.readouterr().out
@@ -334,6 +344,27 @@ def test_a_page_that_fails_twice_stops_the_run_and_nothing_is_written(
 
 MOVED = "https://quickstats.nass.usda.gov/src/glossary-{}.pdf"
 """A copy of the glossary on its host, which no page names, for a redirect to point at."""
+
+
+def test_a_redirect_on_the_host_is_a_request_more(
+    snapshot: Snapshot, respx_mock: respx.MockRouter, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """NOT RECORDED: the glossary's address answers HTTP 302 to a copy on its host, a
+    redirect that NASS was not seen to send (conventions §10, kind 5). The frame of core
+    follows it and counts it, so the run sends 4 of its 6 requests and writes the glossary
+    from the copy."""
+    pages = composed_pages()
+    respx_mock.get(API).mock(return_value=pages[API])
+    respx_mock.get(PARAM_DEFINE).mock(return_value=pages[PARAM_DEFINE])
+    moved = MOVED.format(1)
+    hop = respx_mock.get(GLOSSARY).mock(
+        return_value=httpx.Response(302, headers={"Location": moved})
+    )
+    copy = respx_mock.get(moved).mock(return_value=pages[GLOSSARY])
+    assert run(snapshot, []) == 0
+    assert (hop.call_count, copy.call_count) == (1, 1)
+    assert "4 requests sent, each redirect and retry counted" in capsys.readouterr().out
+    assert WITHHELD in (snapshot.out / "glossary.md").read_text(encoding="utf-8")
 
 
 def test_a_run_sends_six_requests_at_most_and_refuses_the_seventh(
