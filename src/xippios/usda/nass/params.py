@@ -145,12 +145,14 @@ _COMPARISONS = frozenset({"", "LE", "LT", "GT", "GE", "NE"})
 pattern of ``__LIKE`` or ``__NOT_LIKE`` is no year and goes unchecked."""
 
 _ONE_OF_TWO = (
-    "Quick Stats keeps one of two bounds on year and one of two on week_ending, so the "
-    "package sends no two filters on one column."
+    "Quick Stats keeps one of two bounds on year and one of two on week_ending, and the "
+    "package, by a rule of its own, sends no two filters on one column."
 )
-"""Why two filters on one column are refused, in what the recordings show and no more
-(``docs/upstream/OBSERVED.md``, "One bound on year a query" and "Two bounds on
-week_ending"): no other pair was sent."""
+"""Why two filters on one column are refused: what the recordings show of ``year`` and of
+``week_ending`` (``docs/upstream/OBSERVED.md``, "One bound on year a query" and "Two bounds
+on week_ending"), and on every other column the package's rule alone, since no two different
+keys on one column were sent but those on ``year`` and ``week_ending``, and the one column
+given twice, ``state_alpha``, was given under one key ("A column given twice")."""
 
 _A_RANGE_OF_YEARS = (
     "For a range of years, call get_data with split_by_year=True (over MCP, the tool "

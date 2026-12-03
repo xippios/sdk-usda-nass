@@ -133,10 +133,12 @@ list too and refuses an unknown one with `UnknownCode` before the call, `CORN` n
 `CORNN`, since Quick Stats counts no records for it, and an integer for one with
 `InvalidRequestError`, since its list holds text. The value of a packaged parameter given
 with an operator, such as `commodity_desc__LIKE`, is not checked against its list, the way to
-a value newer than the list. One column takes one filter: Quick Stats keeps one of two bounds on `year` and
-one of two on `week_ending` (`docs/upstream/OBSERVED.md`, "Two bounds on week_ending"), so
-two keys on one column, whatever their operators, are refused with `InvalidRequestError`
-before a call, those on `year` only where `get_data` does not split. A `year`, bare or with a
+a value newer than the list. One column takes one filter: two keys on one column, whatever
+their operators, are refused with `InvalidRequestError` before a call, those on `year` only
+where `get_data` does not split, as `## Scope` says. Quick Stats keeps one of two bounds on
+`year` and one of two on `week_ending` (`docs/upstream/OBSERVED.md`, "One bound on year a
+query" and "Two bounds on week_ending"), and every other pair is refused by the package's
+rule alone. A `year`, bare or with a
 comparison, takes a whole year, `2012` or `"2012"`: Quick Stats answers `year=20x2` with
 HTTP 500 and the page of an outage (`docs/upstream/OBSERVED.md`, "A malformed year: HTTP
 500"), which a caller cannot tell from an outage, so another value is refused with
