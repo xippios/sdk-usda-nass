@@ -714,7 +714,7 @@ async def test_get_param_values_replays_the_documented_example(
 
 
 TEXAS: dict[str, str | int] = {"state_alpha": "TX"}
-"""The filters of ``get_param_values/county_name_tx``, beside ``param`` ``county_name``: the
+"""The filters of ``get_param_values/county_name_TX``, beside ``param`` ``county_name``: the
 list fetched live that the tests of one read, since ``commodity_desc`` is packaged."""
 
 
@@ -724,10 +724,10 @@ def test_list_param_values_goes_live_for_an_unpackaged_parameter(
     """``county_name``, a column without a packaged list, is asked of Quick Stats without
     filters too, and the answer carries the time it arrived."""
     assert "county_name" not in PACKAGED_PARAMS
-    # get_param_values/county_name_tx, recorded with state_alpha=TX beside param, answers
+    # get_param_values/county_name_TX, recorded with state_alpha=TX beside param, answers
     # the lookup without filters: the test asserts only what was sent and the envelope,
     # not what Quick Stats lists for it (conventions §10, kind 3).
-    route = replay_fixture("get_param_values", "county_name_tx")
+    route = replay_fixture("get_param_values", "county_name_TX")
     before = datetime.now(UTC)
     result = tasks.list_param_values("county_name")
     after = datetime.now(UTC)
@@ -760,7 +760,7 @@ def test_a_list_fetched_live_is_cached_and_carries_its_stored_time(
     """
     assert isinstance(config.cache, MemoryCache)
     assert config.cache.lifetimes == LIFETIMES
-    route = replay_fixture("get_param_values", "county_name_tx")
+    route = replay_fixture("get_param_values", "county_name_TX")
     before = datetime.now(UTC)
     first = tasks.list_param_values("county_name", filters=TEXAS)
     after = datetime.now(UTC)
@@ -778,13 +778,13 @@ def test_a_list_fetched_live_is_cached_and_carries_its_stored_time(
 def test_a_live_list_that_does_not_parse_is_not_cached(
     respx_mock: respx.MockRouter, fixtures_dir: Path
 ) -> None:
-    """NOT RECORDED: the recorded ``county_name_tx`` answer, changed in memory so that
+    """NOT RECORDED: the recorded ``county_name_TX`` answer, changed in memory so that
     the parameter's list is a text, a form upstream was not seen to send (conventions
     §10, kind 4). The lookup raises ``ValidationError`` and the cache keeps nothing, so the
     next lookup asks upstream again rather than answering the failure for a day: core's
     cache stores an answer only once ``get_answer`` parsed it
     (https://github.com/xippios/sdk-core/issues/122)."""
-    recorded = load_fixture(fixtures_dir / "get_param_values" / "county_name_tx.json")
+    recorded = load_fixture(fixtures_dir / "get_param_values" / "county_name_TX.json")
     body = json.loads(recorded.response.body)
     body["county_name"] = "HARRIS"
     route = respx_mock.get(f"{BASE_URL}/get_param_values/").mock(
@@ -899,7 +899,7 @@ async def test_list_param_values_over_mcp_is_whole_for_a_live_list(
     replay_fixture: Callable[[str, str], respx.Route],
 ) -> None:
     """A list fetched live, the counties of Texas, past the default cap too, is whole."""
-    route = replay_fixture("get_param_values", "county_name_tx")
+    route = replay_fixture("get_param_values", "county_name_TX")
     arguments = {"param": "county_name", "filters": TEXAS}
     payload = await mcp_call(server, "usda_nass_list_param_values", arguments)
     assert route.called
@@ -925,7 +925,7 @@ async def test_list_param_values_over_mcp_continues_by_offset_without_a_request(
     }
     assert "offset" not in tools["usda_nass_get_data"].input_schema["properties"]
     assert tasks.MCP_CAPS["list_param_values"].paged
-    route = replay_fixture("get_param_values", "county_name_tx")
+    route = replay_fixture("get_param_values", "county_name_TX")
     arguments: dict[str, object] = {"param": "county_name", "filters": TEXAS}
     whole = await mcp_call(server, "usda_nass_list_param_values", arguments)
     rest = await mcp_call(server, "usda_nass_list_param_values", {**arguments, "offset": 200})
@@ -957,7 +957,7 @@ async def test_a_cut_list_answer_names_its_offset_and_the_calls_after_it_return_
     lowered = ResultCap(max_rows=100, note=own.note, paged=own.paged)
     monkeypatch.setattr(tasks, "MCP_CAPS", {"list_param_values": lowered})
     hosted = build_server(ToolSet.from_tasks("usda-nass", tasks))
-    route = replay_fixture("get_param_values", "county_name_tx")
+    route = replay_fixture("get_param_values", "county_name_TX")
     whole = tasks.list_param_values("county_name", filters=TEXAS).data
     assert len(whole) == 256
     pages = []
@@ -2487,7 +2487,7 @@ def test_get_data_states_the_most_requests_one_call_spends() -> None:
     assert bound in " ".join(lead.replace("``", "").split())
 
 
-CENSUS_FILTERS: dict[str, str | int] = {  # those of api_get/corn_production_census_ky_2012
+CENSUS_FILTERS: dict[str, str | int] = {  # those of api_get/corn_production_census_KY_2012
     "source_desc": "CENSUS",
     "commodity_desc": "CORN",
     "util_practice_desc": "GRAIN",
@@ -2516,8 +2516,8 @@ async def test_a_cut_answer_of_get_data_names_the_filters_that_narrow_it(
     assert own.note is not None
     for name in ("year", "state_alpha", "agg_level_desc", "statisticcat_desc"):
         assert name in own.note
-    counted = replay_fixture("get_counts", "corn_production_census_ky_2012")
-    fetched = replay_fixture("api_get", "corn_production_census_ky_2012")
+    counted = replay_fixture("get_counts", "corn_production_census_KY_2012")
+    fetched = replay_fixture("api_get", "corn_production_census_KY_2012")
     payload = await mcp_call(server, "usda_nass_get_data", {"filters": CENSUS_FILTERS})
     assert (counted.call_count, fetched.call_count) == (1, 1)
     assert payload["meta"]["total"] == 117
@@ -2550,7 +2550,7 @@ async def test_upstream_answers_the_data_of_year_ge_with_year_le_as_year_ge_alon
     """Characterisation at layer 1: ``api_GET`` reads the pair as ``get_counts`` does. Iowa's
     corn prices from 2023 to 2023 come with those of every year since, 49 records in place of
     the 13 that 2023 holds. The data got the pair in this order alone and no ``year__LT``."""
-    route = replay_fixture("api_get", "corn_price_received_ia_year_ge_2023_le_2023")
+    route = replay_fixture("api_get", "corn_price_received_IA_year_ge_2023_le_2023")
     records = (await api.api_get({**PRICES_FILTERS, "year__LE": 2023})).payload.data
     assert sent_urls(route)[0].endswith(f"&year__GE=2023&year__LE=2023&format=JSON&key={REDACTED}")
     assert len(records) == 49
@@ -2568,7 +2568,7 @@ async def test_upstream_holds_the_lower_of_two_bounds_on_week_ending_alone(
     ``week_ending__LE`` is read at all stays open. Of the eleven recorded weeks, 3 lie
     between the bounds, 6 under the upper alone and 8 over the lower alone, and the answer is
     those 8."""
-    replay_fixture("api_get", "corn_progress_planted_ia_2024_week_ending")
+    replay_fixture("api_get", "corn_progress_planted_IA_2024_week_ending")
     bounds = {"week_ending__GE": "2024-04-20", "week_ending__LE": "2024-05-10"}
     answered = (await api.api_get({**WEEKS_FILTERS, **bounds})).payload.data
     weeks = recorded_chunk(fixtures_dir, "corn_progress_planted_ia_2024")
@@ -2591,7 +2591,7 @@ async def test_upstream_counts_a_column_given_twice_otherwise_than_its_second_va
     ``IA``. ``Filters`` holds one value a key, so the query goes to the client as the wrapper
     hands it on."""
     both = replay_fixture(
-        "get_counts", "corn_price_received_va_and_ia_2023", match_params=["state_alpha"]
+        "get_counts", "corn_price_received_VA_and_IA_2023", match_params=["state_alpha"]
     )
     replay_fixture("get_counts", "corn_price_received_ia_2023", match_params=["state_alpha"])
     prices = {name: PRICES_FILTERS[name] for name in PRICES_FILTERS if "__" not in name}
@@ -2605,7 +2605,7 @@ async def test_upstream_counts_a_column_given_twice_otherwise_than_its_second_va
     assert "&state_alpha=VA&state_alpha=IA&" in sent_urls(both)[0]
     assert (answer.payload.count, iowa) == (14, 13)
     fixture = load_fixture(
-        fixtures_dir / "api_get" / "corn_price_received_ia_year_ge_2023_le_2023.json"
+        fixtures_dir / "api_get" / "corn_price_received_IA_year_ge_2023_le_2023.json"
     )
     same_day = ApiGetResponse.model_validate_json(fixture.response.content).data
     assert len([record for record in same_day if record.year == 2023]) == iowa
@@ -2634,7 +2634,7 @@ async def test_upstream_holds_a_bound_on_load_time(
 ) -> None:
     """Characterisation at layer 1: ``load_time__GE=2016-01-01`` keeps, of Virginia's two corn
     areas of 2012, the one loaded in 2018 and not the one loaded in 2015."""
-    replay_fixture("api_get", "corn_va_2012_area_planted_load_time_ge_2016")
+    replay_fixture("api_get", "corn_VA_2012_area_planted_load_time_ge_2016")
     answered = (await api.api_get({**SMALL_FILTERS, "load_time__GE": "2016-01-01"})).payload.data
     without = recorded_chunk(fixtures_dir, "corn_va_2012_area_planted")
     assert [record.load_time.year for record in without] == [2015, 2018]
@@ -2655,7 +2655,7 @@ async def test_upstream_answers_a_malformed_year_with_http_500(
         """The client's backoff, without its time."""
 
     monkeypatch.setattr(client, "_sleep", no_wait)
-    route = replay_fixture(wrapper, "corn_va_area_planted_year_20x2")
+    route = replay_fixture(wrapper, "corn_VA_area_planted_year_20x2")
     with pytest.raises(UpstreamError) as info:
         await getattr(api, wrapper)({**SMALL_FILTERS, "year": "20x2"})
     assert info.value.status == 500
@@ -2678,12 +2678,12 @@ async def test_upstream_narrows_a_list_of_values_by_filters(
     Texas's 254 counties and two for other counties, and not the counties that Kentucky's
     recorded records name and Texas lacks; ``class_desc`` with ``commodity_desc=CATTLE`` lists
     cattle's 48 classes."""
-    replay_fixture("get_param_values", "county_name_tx", match_params=["param"])
+    replay_fixture("get_param_values", "county_name_TX", match_params=["param"])
     replay_fixture("get_param_values", "class_desc_cattle", match_params=["param"])
     texas = await listed("county_name", {"state_alpha": "TX"})
     assert len(texas) == 256
     assert {"HARRIS", "OTHER COUNTIES", "OTHER (COMBINED) COUNTIES"} <= set(texas)
-    kentucky = recorded_chunk(fixtures_dir, "corn_production_census_ky_2012")
+    kentucky = recorded_chunk(fixtures_dir, "corn_production_census_KY_2012")
     assert "BALLARD" in {record.county_name for record in kentucky}
     assert "BALLARD" not in texas
     classes = await listed("class_desc", {"commodity_desc": "CATTLE"})
@@ -2710,7 +2710,7 @@ async def test_upstream_pads_a_code_in_value_with_spaces(replay_fixture: ReplayF
     """Characterisation at layer 1: of the 117 counties of the Census answer three are
     withheld, printed ``(D)`` behind 17 spaces in ``Value`` and without a space in ``CV (%)``.
     ``value`` keeps what upstream printed, and neither text reads as a number."""
-    replay_fixture("api_get", "corn_production_census_ky_2012")
+    replay_fixture("api_get", "corn_production_census_KY_2012")
     records = (await api.api_get(CENSUS_FILTERS)).payload.data
     assert len(records) == 117
     unread = [record for record in records if record.value_number is None]
@@ -2778,8 +2778,8 @@ def test_the_census_answer_says_what_its_code_means(replay_fixture: ReplayFixtur
     Census answer prints ``(D)``, behind 17 spaces in ``value`` and alone in ``cv_percent``,
     and the note names it once, unpadded (sdk-core ADR-0067, decision 1). The records keep
     what Quick Stats printed."""
-    replay_fixture("get_counts", "corn_production_census_ky_2012")
-    replay_fixture("api_get", "corn_production_census_ky_2012")
+    replay_fixture("get_counts", "corn_production_census_KY_2012")
+    replay_fixture("api_get", "corn_production_census_KY_2012")
     result = tasks.get_data(CENSUS_FILTERS)
     assert (len(result.data), result.meta.total) == (117, 117)
     assert result.meta.notes == [WITHHELD_NOTE]
@@ -2797,8 +2797,8 @@ async def test_the_note_on_a_code_stands_where_the_tool_cuts_the_records(
     than the 117 recorded, and the three withheld counties lie past them, while
     ``meta.notes`` keeps the note on ``(D)``: an agent learns that its filters hold a
     withheld figure and what it means, though no record that it is shown prints one."""
-    replay_fixture("get_counts", "corn_production_census_ky_2012")
-    replay_fixture("api_get", "corn_production_census_ky_2012")
+    replay_fixture("get_counts", "corn_production_census_KY_2012")
+    replay_fixture("api_get", "corn_production_census_KY_2012")
     payload = await mcp_call(server, "usda_nass_get_data", {"filters": CENSUS_FILTERS})
     assert payload["meta"]["notes"] == [WITHHELD_NOTE]
     assert 0 < len(payload["data"]) < 117
@@ -2830,8 +2830,8 @@ def test_a_code_that_the_glossary_lacks_is_named(
     the code and the records that print it and says that the glossary does not define it,
     before the note on ``(D)``, in the order that the records first print them, and the
     answer is not withheld (sdk-core ADR-0067, decision 1)."""
-    replay_fixture("get_counts", "corn_production_census_ky_2012")
-    recorded = load_fixture(fixtures_dir / "api_get" / "corn_production_census_ky_2012.json")
+    replay_fixture("get_counts", "corn_production_census_KY_2012")
+    recorded = load_fixture(fixtures_dir / "api_get" / "corn_production_census_KY_2012.json")
     body = json.loads(recorded.response.body)
     body["data"][0]["Value"] = "(Q)"
     respx_mock.get(f"{BASE_URL}/api_GET/").mock(
@@ -2850,8 +2850,8 @@ def test_a_split_says_what_the_codes_of_its_years_mean(replay_fixture: ReplayFix
     """``split_by_year`` over the one year 2012, as ``year__GE`` with ``year__LE``, counts and
     fetches it with ``year=2012``, the query of the Census recordings, and its answer says
     what ``(D)`` means as one call's does (sdk-core ADR-0067, decision 1)."""
-    replay_fixture("get_counts", "corn_production_census_ky_2012")
-    replay_fixture("api_get", "corn_production_census_ky_2012")
+    replay_fixture("get_counts", "corn_production_census_KY_2012")
+    replay_fixture("api_get", "corn_production_census_KY_2012")
     rest = {key: value for key, value in CENSUS_FILTERS.items() if key != "year"}
     result = tasks.get_data({**rest, "year__GE": 2012, "year__LE": 2012}, split_by_year=True)
     assert (len(result.data), result.meta.total) == (117, None)
@@ -3251,7 +3251,7 @@ async def test_list_param_values_narrows_by_filters_from_python_mcp_and_http(
 
 def test_list_param_values_of_a_column_beside_a_state(replay_fixture: ReplayFixture) -> None:
     """The counties of Texas, from the recording: 256 names, and none of Kentucky's."""
-    replay_fixture("get_param_values", "county_name_tx")
+    replay_fixture("get_param_values", "county_name_TX")
     texas = tasks.list_param_values("county_name", filters={"state_alpha": "TX"}).data
     assert len(texas) == 256
     assert {"HARRIS", "OTHER COUNTIES"} <= set(texas)

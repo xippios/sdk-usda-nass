@@ -59,8 +59,8 @@ it, to the same filters with `year=2012` and a bound on `load_time`. No other ma
 was sent.
 
 Probe: 2026-12-03, `get_counts` and `api_GET`; samples
-`tests/fixtures/get_counts/corn_va_area_planted_year_20x2.json` and
-`tests/fixtures/api_get/corn_va_area_planted_year_20x2.json`.
+`tests/fixtures/get_counts/corn_VA_area_planted_year_20x2.json` and
+`tests/fixtures/api_get/corn_VA_area_planted_year_20x2.json`.
 
 ## Filters
 
@@ -84,7 +84,7 @@ Probe: 2026-10-28, `get_counts`; samples `tests/fixtures/get_counts/ia_2023_2024
 `tests/fixtures/get_counts/ia_2023_2024_2023.json`,
 `tests/fixtures/get_counts/ia_2023_2024_2024.json` and
 `tests/fixtures/get_counts/ia_2023_lt_2025.json`. 2026-12-03, `api_GET`; samples
-`tests/fixtures/api_get/corn_price_received_ia_year_ge_2023_le_2023.json` and, recorded
+`tests/fixtures/api_get/corn_price_received_IA_year_ge_2023_le_2023.json` and, recorded
 2026-10-22, `tests/fixtures/api_get/corn_price_received_ia_2023.json`.
 
 ### Two bounds on week_ending
@@ -98,7 +98,7 @@ bounds were sent on no third column, and on `week_ending` neither in the other o
 `get_counts`.
 
 Probe: 2026-12-03, `api_GET`; samples
-`tests/fixtures/api_get/corn_progress_planted_ia_2024_week_ending.json` and, recorded
+`tests/fixtures/api_get/corn_progress_planted_IA_2024_week_ending.json` and, recorded
 2026-10-22, `tests/fixtures/api_get/corn_progress_planted_ia_2024.json`.
 
 ### A bound on load_time holds
@@ -109,7 +109,7 @@ as a bound on the column, which prints a date and a time. Neither a time of day 
 operator was sent.
 
 Probe: 2026-12-03, `api_GET`; samples
-`tests/fixtures/api_get/corn_va_2012_area_planted_load_time_ge_2016.json` and, recorded
+`tests/fixtures/api_get/corn_VA_2012_area_planted_load_time_ge_2016.json` and, recorded
 2026-10-22, `tests/fixtures/api_get/corn_va_2012_area_planted.json`.
 
 ### A column given twice
@@ -122,8 +122,8 @@ Virginia alone was not counted, so 14 also fits a query that keeps `VA` and drop
 other column was given twice.
 
 Probe: 2026-12-03, `get_counts` and `api_GET`; samples
-`tests/fixtures/get_counts/corn_price_received_va_and_ia_2023.json`,
-`tests/fixtures/api_get/corn_price_received_ia_year_ge_2023_le_2023.json` and, recorded
+`tests/fixtures/get_counts/corn_price_received_VA_and_IA_2023.json`,
+`tests/fixtures/api_get/corn_price_received_IA_year_ge_2023_le_2023.json` and, recorded
 2026-10-28, `tests/fixtures/get_counts/corn_price_received_ia_2023.json`.
 
 ### No corn yield of a county outside the domain TOTAL
@@ -146,7 +146,7 @@ in 1800, it answers HTTP 200 and the empty list, `{"class_desc":[]}`, and not th
 an unknown parameter. No filter with an operator was sent, and neither list was fetched whole.
 
 Probe: 2026-12-03, `get_param_values`; samples
-`tests/fixtures/get_param_values/county_name_tx.json`,
+`tests/fixtures/get_param_values/county_name_TX.json`,
 `tests/fixtures/get_param_values/class_desc_cattle.json` and
 `tests/fixtures/get_param_values/class_desc_no_match.json`.
 
@@ -203,7 +203,7 @@ production of 2012 three are withheld, and the others print a number in both fie
 code and no code of a survey is recorded.
 
 Probe: 2026-12-03, `api_GET`; sample
-`tests/fixtures/api_get/corn_production_census_ky_2012.json`.
+`tests/fixtures/api_get/corn_production_census_KY_2012.json`.
 
 ### A record is about 900 bytes
 
@@ -217,8 +217,8 @@ Probe: 2026-10-22, `api_GET`; samples
 `tests/fixtures/api_get/corn_price_received_ia_2023.json`,
 `tests/fixtures/api_get/corn_progress_planted_ia_2024.json` and
 `tests/fixtures/api_get/corn_va_2012_area_planted.json`. 2026-12-03, `api_GET` and
-`get_counts`; samples `tests/fixtures/api_get/corn_production_census_ky_2012.json` and
-`tests/fixtures/get_counts/corn_production_census_ky_2012.json`.
+`get_counts`; samples `tests/fixtures/api_get/corn_production_census_KY_2012.json` and
+`tests/fixtures/get_counts/corn_production_census_KY_2012.json`.
 
 ### The lists' lengths
 

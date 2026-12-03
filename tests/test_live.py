@@ -90,7 +90,7 @@ async def test_list_columns_live() -> None:
 
 async def test_list_param_values_live() -> None:
     """The counties of Texas, a column that the package does not ship, with the filters of
-    ``get_param_values/county_name_tx``, so the call reaches upstream: 1 request."""
+    ``get_param_values/county_name_TX``, so the call reaches upstream: 1 request."""
     assert "county_name" not in PACKAGED_PARAMS
     result = await tasks.list_param_values_async("county_name", filters={"state_alpha": "TX"})
     assert result.meta.endpoint == "get_param_values"
