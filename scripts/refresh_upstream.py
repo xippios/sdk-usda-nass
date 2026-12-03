@@ -91,11 +91,17 @@ class RequestBudget:
         self.sent = 0
 
     def __call__(self, request: httpx.Request) -> None:
-        """Count ``request``, or refuse it where ``most`` requests were sent."""
+        """Count ``request``, or refuse it where ``most`` requests were sent.
+
+        The refusal names the refused request's method and path, a retry's or a redirect's
+        target, beside the page that the frame names (conventions §5; sdk-core ADR-0030,
+        decision 4).
+        """
         if self.sent >= self.most:
             raise RateLimitError(
                 f"the script sends at most {self.most} requests a run, each page once and "
-                "once more after a failure, a redirect counted, so the next is not sent",
+                "once more after a failure, a redirect counted, so nothing was sent for "
+                f"{request.method} {request.url.path}",
                 source=SOURCE,
             )
         self.sent += 1
