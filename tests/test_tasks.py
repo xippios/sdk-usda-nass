@@ -2747,6 +2747,22 @@ async def test_the_note_on_a_code_stands_where_the_tool_cuts_the_records(
     assert all(row["value_number"] is not None for row in payload["data"])
 
 
+def test_an_answer_without_a_code_carries_no_note(replay_fixture: ReplayFixture) -> None:
+    """Iowa's 13 corn prices of 2023 print a number in every ``value`` and nothing in
+    ``cv_percent``, and the answer carries no note: an empty ``cv_percent`` is no code, and
+    an answer without a code dumps without ``notes``, as before (sdk-core ADR-0067,
+    decision 1)."""
+    replay_fixture("get_counts", "corn_price_received_ia_2023")
+    replay_fixture("api_get", "corn_price_received_ia_2023")
+    rest = {key: value for key, value in PRICES_FILTERS.items() if not key.startswith("year")}
+    result = tasks.get_data({**rest, "year": 2023})
+    assert len(result.data) == 13
+    assert all(record.value_number is not None for record in result.data)
+    assert {record.cv_percent for record in result.data} == {""}
+    assert result.meta.notes == []
+    assert "notes" not in result.model_dump(mode="json")["meta"]
+
+
 def test_a_code_that_the_glossary_lacks_is_named(
     respx_mock: respx.MockRouter, replay_fixture: ReplayFixture, fixtures_dir: Path
 ) -> None:
