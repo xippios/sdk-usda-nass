@@ -48,6 +48,13 @@ three references to the recorded terms, its tab menu's label, the Introduction's
 agreement and the key form's question, and past two sentences of the terms that say
 terms and conditions, none of which states anything new.
 
+The Quick Stats Glossary is a PDF, whose text is read with pypdf 7.2.0 as its default
+extraction gives it, page by page. Each page stands under its number in a fenced block,
+so that an abbreviation and the words beside it keep their line, its lines as read but
+for white space at their ends and around the page, a run of blank lines kept as one. The
+attribution check reads no PDF, and the glossary, read by hand, states no copyright,
+licence or terms of use.
+
 Fetched is the UTC time the run started, in ISO 8601 with an explicit Z, the same for
 every row. Bytes and sha256 are those of the body as fetched: a converted page's row
 holds the HTML page's, an excerpt's the whole document's, a file split from a page the
@@ -67,8 +74,9 @@ A page an anonymous client cannot read is requested once and listed under Not fe
 
 | File | URL | Fetched | HTTP | Bytes | sha256 | ETag | Last-Modified | Note |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| api.md | https://quickstats.nass.usda.gov/api | 2026-11-26T22:23:37Z | 200 | 101670 | 6e655027b3801414367b117985338459c532e9252efefadfeb54f0ca9b62da13 | - | - | converted to Markdown; the column-definitions table has merged cells and is kept as HTML |
-| param_define.md | https://quickstats.nass.usda.gov/param_define | 2026-11-26T22:23:37Z | 200 | 68712 | c7613adf3233dba37736bf3eabf7c7534287c7af089d051c05b4469863d34903 | - | - | converted to Markdown; the column-definitions table has merged cells and is kept as HTML |
+| api.md | https://quickstats.nass.usda.gov/api | 2026-12-03T12:28:31Z | 200 | 101670 | 6e655027b3801414367b117985338459c532e9252efefadfeb54f0ca9b62da13 | - | - | converted to Markdown; the column-definitions table has merged cells and is kept as HTML |
+| param_define.md | https://quickstats.nass.usda.gov/param_define | 2026-12-03T12:28:31Z | 200 | 68712 | c7613adf3233dba37736bf3eabf7c7534287c7af089d051c05b4469863d34903 | - | - | converted to Markdown; the column-definitions table has merged cells and is kept as HTML |
+| glossary.md | https://quickstats.nass.usda.gov/src/glossary.pdf | 2026-12-03T12:28:31Z | 200 | 57810 | 840cab321b33603ca246422b595018f074317fb496220592bf3dc6167dd83a66 | - | - | the PDF's text read by pypdf, a fenced block a page |
 | OBSERVED.md | - | - | - | - | - | - | - | written by hand: what upstream does but never documents; not fetched or checked |
 
 ## Not fetched
