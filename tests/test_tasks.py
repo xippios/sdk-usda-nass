@@ -889,11 +889,11 @@ def test_list_param_values_of_a_name_the_column_table_lacks_is_refused_before_an
     respx_mock: respx.MockRouter, param: str, refusal: str
 ) -> None:
     """A name that no column of the packaged table holds is refused before a request, in the
-    words of the refusal of the same name as a filter's key, where Quick Stats refused it
-    with HTTP 400. The class stays ``InvalidRequestError``, the one that the caller caught
-    before, and no ``UnknownCode``, since upstream refuses such a name itself (conventions
-    §5; sdk-core ADR-0041, decision 8; https://github.com/xippios/sdk-usda-nass/issues/47).
-    No route is mounted, so a request would fail loudly."""
+    words of the refusal of the same name as a filter's key. Quick Stats refused the one
+    unknown name that was sent, ``not_a_column``, with HTTP 400, so the class stays that
+    refusal's, ``InvalidRequestError``, and is no ``UnknownCode`` (conventions §5; sdk-core
+    ADR-0041, decision 8; https://github.com/xippios/sdk-usda-nass/issues/47). No route is
+    mounted, so a request would fail loudly."""
     with pytest.raises(InvalidRequestError) as info:
         tasks.list_param_values(param)
     assert not isinstance(info.value, UnknownCode)
