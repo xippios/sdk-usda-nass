@@ -375,8 +375,9 @@ def test_a_run_sends_six_requests_at_most_and_refuses_the_seventh(
     client stops a run (conventions §10, kind 5). The frame of core follows a redirect on a
     page's host, up to 10 for one request, and counts each as a request: the api page and
     param_define send 2, the glossary and three of its redirects 4, and the client refuses
-    the seventh before it is sent, so the last copy is never asked, the run stops and
-    nothing is written."""
+    the seventh before it is sent, naming its method and path, so the last copy is never
+    asked, the run stops and nothing is written (conventions §5; sdk-core ADR-0030, decision
+    4)."""
     pages = composed_pages()
     respx_mock.get(API).mock(return_value=pages[API])
     respx_mock.get(PARAM_DEFINE).mock(return_value=pages[PARAM_DEFINE])
@@ -389,7 +390,9 @@ def test_a_run_sends_six_requests_at_most_and_refuses_the_seventh(
     with pytest.raises(SystemExit, match="sends at most 6 requests a run") as stopped:
         run(snapshot, [])
     assert str(stopped.value).startswith(f"GET {GLOSSARY}: ")
-    assert str(stopped.value).endswith("Nothing was written.")
+    assert str(stopped.value).endswith(
+        "so nothing was sent for GET /src/glossary-4.pdf. Nothing was written."
+    )
     assert [hop.call_count for hop in hops] == [1, 1, 1, 1]
     assert last.call_count == 0
     assert "6 requests sent, each redirect and retry counted" in capsys.readouterr().out
