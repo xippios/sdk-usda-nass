@@ -58,7 +58,7 @@ SMALL: dict[str, str | int] = {
     "statisticcat_desc": "AREA PLANTED",
     "agg_level_desc": "STATE",
 }
-"""Virginia's corn area planted of 2012, as ``api_get/corn_va_2012_area_planted`` holds it."""
+"""Virginia's corn area planted of 2012, as ``api_get/corn_VA_2012_area_planted`` holds it."""
 
 PRICES: dict[str, str | int] = {
     "commodity_desc": "CORN",
@@ -67,7 +67,7 @@ PRICES: dict[str, str | int] = {
     "agg_level_desc": "STATE",
     "state_alpha": "IA",
 }
-"""Iowa's corn prices received without a year, as ``api_get/corn_price_received_ia_2023``
+"""Iowa's corn prices received without a year, as ``api_get/corn_price_received_IA_2023``
 holds them: a small slice, 13 records a year when recorded."""
 
 
@@ -85,12 +85,12 @@ async def test_list_columns_live() -> None:
     """Answered from the packaged list, no request; the snapshot's ``--check`` compares it."""
     result = await tasks.list_columns_async()
     assert len(result.data) == 39
-    assert any(column.column == "commodity_desc" for column in result.data)
+    assert any(column.column_label == "commodity_desc" for column in result.data)
 
 
 async def test_list_param_values_live() -> None:
     """The counties of Texas, a column that the package does not ship, with the filters of
-    ``get_param_values/county_name_tx``, so the call reaches upstream: 1 request."""
+    ``get_param_values/county_name_TX``, so the call reaches upstream: 1 request."""
     assert "county_name" not in PACKAGED_PARAMS
     result = await tasks.list_param_values_async("county_name", filters={"state_alpha": "TX"})
     assert result.meta.endpoint == "get_param_values"

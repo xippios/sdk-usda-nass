@@ -64,14 +64,6 @@ where the client's own configuration waits 60 (conventions §6), since a list ca
 more than a minute to answer (``docs/upstream/OBSERVED.md``, "A list can take more than a
 minute"; https://github.com/xippios/sdk-usda-nass/issues/78)."""
 
-# The snapshot's column names where they differ from the columns' names in the data: the
-# stray space upstream prints in one key, and the two data value columns as api_GET names
-# them.
-_ARTIFACTS = {
-    "reference_period_ desc": "reference_period_desc",
-    "CV %": "CV (%)",
-    "value": "Value",
-}
 _HEADER = ["Column or Header Name", "Max Length", "Definition"]
 
 
@@ -117,8 +109,9 @@ def columns_from_snapshot() -> list[dict[str, Any]]:
 
     The first ``<tr>`` is the header; a ``<tr>`` of one ``colspan="3"`` cell names the
     dimension of the rows below it; every other row is one column, its max length a whole
-    number. The search page's header in parentheses after a column name is dropped, and
-    ``_ARTIFACTS`` maps the names upstream prints differently from the data.
+    number, which ``Column.max_length_number`` reads. Each cell is kept as the page prints
+    it, the search page's header in parentheses after a column name included, since a
+    ``Column`` reads the name that a filter takes beside it (conventions §3).
     """
     table = _TableRows()
     table.feed(PARAM_DEFINE.read_text(encoding="utf-8"))
@@ -134,13 +127,11 @@ def columns_from_snapshot() -> list[dict[str, Any]]:
         if len(cells) != len(_HEADER) or not dimension or not cells[1][0].isdecimal():
             raise SystemExit(f"unexpected row in {PARAM_DEFINE}: {[text for text, _ in cells]}")
         (column, _), (max_length, _), (definition, _) = cells
-        raw = re.sub(r"\s*\(.*\)$", "", column)
-        name = _ARTIFACTS.get(raw, raw)
         rows.append(
             {
-                "column": name,
+                "column": column,
                 "dimension": dimension,
-                "max_length": int(max_length),
+                "max_length": max_length,
                 "definition": definition,
             }
         )

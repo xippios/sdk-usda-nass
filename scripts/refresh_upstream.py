@@ -47,7 +47,7 @@ import httpx
 from markdownify import ATX, MarkdownConverter
 from pypdf import PdfReader
 from pypdf.errors import PyPdfError
-from xippios.core import AsyncClient, RateLimitError
+from xippios.core import AsyncClient, InvalidRequestError
 from xippios.core.refresh import Page, Response, Snapshot, Statement, changed, decode, run
 
 from xippios.usda.nass._client import SOURCE, config
@@ -80,10 +80,11 @@ class RequestBudget:
     The client calls it once a call, before the call's request is sent, and core's frame
     sends each request of a run as a call of its own, which the client never repeats, a
     redirect that the frame follows and its retry each one, so ``sent`` counts the run's
-    requests. Past ``most`` it raises a
-    ``RateLimitError`` before the request is sent, as core's ``QuotaPolicy`` refuses a
-    request into a spent quota, and the frame stops the run with the error, before anything
-    is written, and prints the requests sent.
+    requests. Past ``most`` it raises an ``InvalidRequestError`` before the request is sent,
+    the class that core's taxonomy gives a refusal that a package makes itself before a
+    request, and no ``RateLimitError``, which it keeps for a 429 or a source's documented
+    answer to a spent limit (conventions §5). The frame stops the run on an error of the
+    client's hooks, before anything is written, and prints the requests sent.
     """
 
     def __init__(self, most: int) -> None:
@@ -94,14 +95,15 @@ class RequestBudget:
         """Count ``request``, or refuse it where ``most`` requests were sent.
 
         The refusal names the refused request's method and path, a retry's or a redirect's
-        target, beside the page that the frame names (conventions §5; sdk-core ADR-0030,
-        decision 4).
+        target, beside the page that the frame names, and says ``Nothing was sent.`` after its
+        first sentence, as a source's own refusal before a request does (conventions §5;
+        sdk-core ADR-0030, decision 4).
         """
         if self.sent >= self.most:
-            raise RateLimitError(
-                f"the script sends at most {self.most} requests a run, each page once and "
-                "once more after a failure, a redirect counted, so nothing was sent for "
-                f"{request.method} {request.url.path}",
+            raise InvalidRequestError(
+                f"{request.method} {request.url.path} is refused: the script sends at most "
+                f"{self.most} requests a run, each page once and once more after a failure, a "
+                "redirect counted. Nothing was sent.",
                 source=SOURCE,
             )
         self.sent += 1

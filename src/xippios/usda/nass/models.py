@@ -12,11 +12,13 @@ is its parsed form and travels as a JSON number, and ``cv_percent`` and
 and an answer of ``get_data`` says it in ``meta.notes``. Each code field declares by
 ``NamedBy`` the field beside it in which Quick Stats sends the code's name (conventions
 §4; sdk-core ADR-0067, decision 6). Column meanings are those that ``list_columns`` answers,
-each a ``Column``, from ``docs/upstream/param_define.md``; the response shapes are in
+each a ``Column``, the row of ``docs/upstream/param_define.md`` as printed with the name
+that a filter takes beside it, ``column_label``; the response shapes are in
 ``api.md`` and the recorded fixtures. None of those columns is a personal identifier, so
 ``QuickStatsRecord`` keeps every one.
 """
 
+import re
 from collections.abc import Mapping
 from datetime import date, datetime
 from decimal import Decimal
@@ -85,21 +87,61 @@ unknown column names rather than rejecting them; the tasks validate keys first.
 """
 
 
+_PRINTED_OTHERWISE: Mapping[str, str] = {
+    "reference_period_ desc": "reference_period_desc",
+    "value": "Value",
+    "CV %": "CV (%)",
+}
+"""The three names that the page of column definitions prints otherwise than Quick Stats
+names the column, each to that name: the stray space of one name, and the two data value
+columns as a record of ``api_GET`` names them (``docs/upstream/api.md``;
+``docs/upstream/OBSERVED.md``, "A record's fields")."""
+
+
 class Column(UpstreamModel):
-    """One column of Quick Stats, as its page of column definitions describes it.
+    """One row of Quick Stats' page of column definitions, its cells as the page prints them.
+
+    The fields under the page's headers hold its text, and the readings stand beside them,
+    ``column_label`` and ``max_length_number`` (conventions §3; sdk-core ADR-0060, decision
+    7). The packaged ``columns.json`` holds the cells alone, which ``dump_upstream`` gives
+    back.
 
     Attributes:
-        column: The column's name, which a filter's key and ``list_param_values`` take.
-        dimension: The heading that the page sets the column under: the What, Where or When
-            dimension or the data value.
-        max_length: The maximum length of the column's value, as the page gives it.
-        definition: The page's definition of the column, its text.
+        column: The cell under "Column or Header Name" as printed: the column's name and,
+            in parentheses, the search page's header where the page gives one, e.g.
+            ``"commodity_desc (Commodity)"``, ``"class_desc"``, ``"value"``, ``"CV %"``.
+        dimension: The heading that the page sets the column under, as printed: the What,
+            Where or When dimension or the data value.
+        max_length: The cell under "Max Length" as printed, e.g. ``"80"``.
+        definition: The cell under "Definition", the page's definition of the column.
     """
 
     column: str
     dimension: str
-    max_length: int
+    max_length: str
     definition: str
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def column_label(self) -> str:
+        """``column`` as Quick Stats names the column, the name that a filter's key takes.
+
+        ``param`` of ``list_param_values`` takes it too: ``"commodity_desc"`` for
+        ``"commodity_desc (Commodity)"``, the search page's header left out, and ``"Value"``
+        and ``"CV (%)"`` for ``"value"`` and ``"CV %"``, as a record of ``api_GET`` names them.
+        """
+        name = re.sub(r"\s*\(.*\)$", "", self.column)
+        return _PRINTED_OTHERWISE.get(name, name)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def max_length_number(self) -> int:
+        """``max_length`` as a number, e.g. ``80``.
+
+        Every row of the page prints a whole number, which the reference script checks before
+        it writes ``columns.json``.
+        """
+        return int(self.max_length)
 
 
 class GetCountsResponse(UpstreamModel):

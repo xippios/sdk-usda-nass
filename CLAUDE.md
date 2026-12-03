@@ -78,8 +78,8 @@ What Quick Stats does that `docs/upstream/` does not state stands in
 operation and its recording under `tests/fixtures/`. This section holds what the package
 does with it and cites a note by its heading.
 
-- `validate_filters` checks every key against `columns.json`, the column table that
-  `list_columns` answers, and the value of each of the ten packaged parameters,
+- `validate_filters` checks every key against the names of `columns.json`, the column
+  table that `list_columns` answers, and the value of each of the ten packaged parameters,
   `commodity_desc` among them, against its list before a request, since Quick Stats ignores
   a column it does not know and counts no record for a value it does not know ("An unknown
   column is ignored", "An unknown value counts 0"). It compares a value without regard to
@@ -113,9 +113,12 @@ does with it and cites a note by its heading.
   that `get_param_values` lists, and `PACKAGED_LISTS`, those ten after `columns`, the column
   table that `list_columns` answers, which the reference script makes from
   `docs/upstream/param_define.md` without a request and hands core's frame with the ten as
-  `packaged`. No list declares an enum, so the frame leaves `enums.py` alone and the package
-  ships none. After a refresh of the snapshot, `scripts/refresh_reference.py --only
-  columns` writes the column table again with the snapshot's time and sends nothing.
+  `packaged`. It holds each cell as the page prints it, `commodity_desc (Commodity)` and
+  `"80"`, and `Column` reads beside them `column_label`, the name that a filter takes, which
+  every check of a name reads, and `max_length_number` (conventions §3). No list declares
+  an enum, so the frame leaves `enums.py` alone and the package ships none. After a refresh
+  of the snapshot, `scripts/refresh_reference.py --only columns` writes the column table
+  again with the snapshot's time and sends nothing.
 - `models.VALUE_CODES` holds the eight codes of the Quick Stats Glossary,
   `docs/upstream/glossary.md`, that a record may print in `Value` and `CV (%)` in place of
   a figure, with the glossary's words, and a test holds it against that page (sdk-core

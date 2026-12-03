@@ -9,15 +9,16 @@ from xippios.usda.nass.params import PACKAGE, columns
 
 states = PackagedList.load(PACKAGE, "state_alpha")
 [record["state_alpha"] for record in states.records]  # ['AK', 'AL', ...], no network call
-[c.column for c in columns()]  # every Quick Stats column, as list_columns() answers them
+[c.column_label for c in columns()]  # every Quick Stats column, the name a filter takes
 ```
 
 Each `reference/<name>.json` holds `{"param", "endpoint", "fetched", "records"}`:
 upstream's records under upstream's field names, a value list as records of one field named
 by its Quick Stats parameter, written by `/refresh-reference-data`'s script on core's frame
 with `PackagedList.write`, never by hand, and read with `PackagedList.load`. `columns.json`
-is the column table of the snapshot `docs/upstream/param_define.md`, its `endpoint` the
-page's URL, since no operation serves it: the same script makes it without a request, with
+is the column table of the snapshot `docs/upstream/param_define.md`, each cell as the page
+prints it, from which `Column` reads `column_label`, the name a filter takes, and its
+`endpoint` the page's URL, since no operation serves it: the same script makes it without a request, with
 `--only columns` after each refresh of the snapshot. One row per file: Origin is the
 endpoint it was fetched from, or the `docs/upstream/` file it was made from; Fetched is the
 UTC time of that fetch, or the snapshot's `Fetched` time for the file made from it.

@@ -26,6 +26,7 @@ import pytest
 import respx
 from pypdf import PdfWriter
 from pypdf.generic import ContentStream, DictionaryObject, NameObject
+from xippios.core import InvalidRequestError, RateLimitError
 from xippios.core.refresh import Page, Response, Snapshot, run, upstream
 
 from xippios.usda.nass._client import config
@@ -391,9 +392,33 @@ def test_a_run_sends_six_requests_at_most_and_refuses_the_seventh(
         run(snapshot, [])
     assert str(stopped.value).startswith(f"GET {GLOSSARY}: ")
     assert str(stopped.value).endswith(
-        "so nothing was sent for GET /src/glossary-4.pdf. Nothing was written."
+        "GET /src/glossary-4.pdf is refused: the script sends at most 6 requests a run, each "
+        "page once and once more after a failure, a redirect counted. Nothing was sent. "
+        "Nothing was written."
     )
     assert [hop.call_count for hop in hops] == [1, 1, 1, 1]
     assert last.call_count == 0
     assert "6 requests sent, each redirect and retry counted" in capsys.readouterr().out
     assert list(snapshot.out.iterdir()) == []
+
+
+def test_the_budget_refuses_as_a_refusal_before_a_request() -> None:
+    """Past ``most`` the budget raises ``InvalidRequestError``, the class that core's
+    taxonomy gives a refusal that a package makes itself before a request, and no
+    ``RateLimitError``, which it keeps for a 429 or a source's documented answer to a spent
+    limit. The message names the refused request's method and path, a retry's or a
+    redirect's target, ends its first sentence and then says ``Nothing was sent.``, as a
+    source's own refusal before a request does (conventions §5; sdk-core ADR-0030, decision
+    4; https://github.com/xippios/sdk-usda-nass/issues/126). The requests are built, never
+    sent."""
+    budget = script.RequestBudget(2)
+    budget(httpx.Request("GET", API))
+    budget(httpx.Request("GET", PARAM_DEFINE))
+    with pytest.raises(InvalidRequestError) as refused:
+        budget(httpx.Request("GET", GLOSSARY))
+    assert not isinstance(refused.value, RateLimitError)
+    assert str(refused.value) == (
+        "GET /src/glossary.pdf is refused: the script sends at most 2 requests a run, each "
+        "page once and once more after a failure, a redirect counted. Nothing was sent."
+    )
+    assert budget.sent == 2

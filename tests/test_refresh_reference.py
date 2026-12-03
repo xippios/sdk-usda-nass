@@ -125,18 +125,24 @@ def snapshot_row() -> tuple[str, str]:
 
 def test_the_column_table_is_the_snapshots_with_the_snapshots_time() -> None:
     """The committed ``columns.json`` is what the script makes of the committed snapshot: the
-    39 rows of its table, the page's URL as the ``endpoint`` and the time that the snapshot
-    records for the page, not the time of the run (sdk-core ADR-0041, decision 1). A refresh
-    of the snapshot fails here until ``--only columns`` was run after it."""
+    39 rows of its table, each cell as the page prints it, the search page's header after a
+    name and the length as text included, the page's URL as the ``endpoint`` and the time
+    that the snapshot records for the page, not the time of the run (conventions §3;
+    sdk-core ADR-0041, decision 1; sdk-core ADR-0060, decision 7;
+    https://github.com/xippios/sdk-usda-nass/issues/124). A refresh of the snapshot fails
+    here until ``--only columns`` was run after it."""
     url, when = snapshot_row()
     made = script.read_columns()
     assert (made.param, made.endpoint, url) == ("columns", PARAM_DEFINE, PARAM_DEFINE)
     assert made.fetched == datetime.fromisoformat(when)
     assert len(made.records) == 39
+    printed = {record["column"] for record in made.records}
+    assert {"commodity_desc (Commodity)", "reference_period_ desc (Period)", "value"} <= printed
+    assert "CV %" in printed
     assert made.records[0] == {
-        "column": "source_desc",
+        "column": "source_desc (Program)",
         "dimension": 'The "WHAT" (or Commodity) dimension',
-        "max_length": 60,
+        "max_length": "60",
         "definition": (
             "Source of data (CENSUS or SURVEY). Census program includes the Census of Ag as "
             "well as follow up projects. Survey program includes national, state, and county "

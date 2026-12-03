@@ -2,12 +2,14 @@
 
 Ten parameter lists ship inside the package so the common lookups need no network
 call and ``validate_filters`` refuses a value they lack before one, a misspelled
-``commodity_desc`` among them, and the column table
-from ``docs/upstream/param_define.md`` ships beside them as the list ``columns``, against
-which ``check_column`` and ``validate_filters`` check a name. Files are produced by
-``scripts/refresh_reference.py`` (``/refresh-reference-data``), never by hand, and a list
-is read with ``PackagedList.load(PACKAGE, name)`` and a parameter's values are checked
-through their declaration, ``codes(name)``; ``reference/README.md`` carries the provenance.
+``commodity_desc`` among them, and the column table from ``docs/upstream/param_define.md``
+ships beside them as the list ``columns``, its cells as the page prints them.
+``check_column`` and ``validate_filters`` check a name against each column's name as Quick
+Stats takes it, the ``column_label`` that a ``Column`` reads beside the page's text. Files
+are produced by ``scripts/refresh_reference.py`` (``/refresh-reference-data``), never by
+hand, and a list is read with ``PackagedList.load(PACKAGE, name)`` and a parameter's values
+are checked through their declaration, ``codes(name)``; ``reference/README.md`` carries the
+provenance.
 """
 
 import functools
@@ -67,8 +69,11 @@ def columns() -> list[Column]:
 
 @functools.cache
 def _column_names() -> dict[str, str]:
-    """Each column's name to itself, the form in which core's ``closest`` takes a list."""
-    return {column.column: column.column for column in columns()}
+    """Each column's name as Quick Stats takes it to itself, as core's ``closest`` takes a list.
+
+    The name is ``column_label``; the page's text of ``column`` is no such name.
+    """
+    return {column.column_label: column.column_label for column in columns()}
 
 
 def unknown_column(given: str, sent: str) -> InvalidRequestError:
@@ -220,7 +225,9 @@ def validate_filters(filters: Filters, *, split_by_year: bool = False) -> dict[s
     ``week_ending``, and answers ``year=20x2`` with HTTP 500, the answer of an outage
     (``docs/upstream/OBSERVED.md``, "An unknown column is ignored", "An unknown value counts
     0", "One bound on year a query", "Two bounds on week_ending" and "A malformed year: HTTP
-    500"). A key is ``<column>`` or ``<column>__<OPERATOR>``, and one column takes one key.
+    500"). A key is ``<column>`` or ``<column>__<OPERATOR>``, and one column takes one key,
+    a rule of the package's own: the recordings back it on ``year`` and ``week_ending``
+    alone, and no two keys on a third column were sent.
     The value of a bare key that names a packaged parameter (``PACKAGED_PARAMS``) must be in
     its packaged list, compared without regard to case as Quick Stats compares it, and the
     value of ``year``, bare or with a comparison, must be a whole year; a key with another

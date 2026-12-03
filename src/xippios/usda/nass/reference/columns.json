@@ -4,237 +4,237 @@
   "fetched": "2026-12-03T13:12:10Z",
   "records": [
     {
-      "column": "source_desc",
+      "column": "source_desc (Program)",
       "dimension": "The \"WHAT\" (or Commodity) dimension",
-      "max_length": 60,
+      "max_length": "60",
       "definition": "Source of data (CENSUS or SURVEY). Census program includes the Census of Ag as well as follow up projects. Survey program includes national, state, and county surveys."
     },
     {
-      "column": "sector_desc",
+      "column": "sector_desc (Sector)",
       "dimension": "The \"WHAT\" (or Commodity) dimension",
-      "max_length": 60,
+      "max_length": "60",
       "definition": "Five high level, broad categories useful to narrow down choices (Crops, Animals & Products, Economics, Demographics, and Environmental)."
     },
     {
-      "column": "group_desc",
+      "column": "group_desc (Group)",
       "dimension": "The \"WHAT\" (or Commodity) dimension",
-      "max_length": 80,
+      "max_length": "80",
       "definition": "Subsets within sector (e.g., under sector = Crops, the groups are Field Crops, Fruit & Tree Nuts, Horticulture, and Vegetables)."
     },
     {
-      "column": "commodity_desc",
+      "column": "commodity_desc (Commodity)",
       "dimension": "The \"WHAT\" (or Commodity) dimension",
-      "max_length": 80,
+      "max_length": "80",
       "definition": "The primary subject of interest (e.g., CORN, CATTLE, LABOR, TRACTORS, OPERATORS)."
     },
     {
       "column": "class_desc",
       "dimension": "The \"WHAT\" (or Commodity) dimension",
-      "max_length": 180,
+      "max_length": "180",
       "definition": "Generally a physical attribute (e.g., variety, size, color, gender) of the commodity."
     },
     {
       "column": "prodn_practice_desc",
       "dimension": "The \"WHAT\" (or Commodity) dimension",
-      "max_length": 180,
+      "max_length": "180",
       "definition": "A method of production or action taken on the commodity (e.g., IRRIGATED, ORGANIC, ON FEED)."
     },
     {
       "column": "util_practice_desc",
       "dimension": "The \"WHAT\" (or Commodity) dimension",
-      "max_length": 180,
+      "max_length": "180",
       "definition": "Utilizations (e.g., GRAIN, FROZEN, SLAUGHTER) or marketing channels (e.g., FRESH MARKET, PROCESSING, RETAIL)."
     },
     {
-      "column": "statisticcat_desc",
+      "column": "statisticcat_desc (Category)",
       "dimension": "The \"WHAT\" (or Commodity) dimension",
-      "max_length": 80,
+      "max_length": "80",
       "definition": "The aspect of a commodity being measured (e.g., AREA HARVESTED, PRICE RECEIVED, INVENTORY, SALES)."
     },
     {
       "column": "unit_desc",
       "dimension": "The \"WHAT\" (or Commodity) dimension",
-      "max_length": 60,
+      "max_length": "60",
       "definition": "The unit associated with the statistic category (e.g., ACRES, $ / LB, HEAD, $, OPERATIONS)."
     },
     {
-      "column": "short_desc",
+      "column": "short_desc (Data Item)",
       "dimension": "The \"WHAT\" (or Commodity) dimension",
-      "max_length": 512,
+      "max_length": "512",
       "definition": "A concatenation of six columns: commodity_desc, class_desc, prodn_practice_desc, util_practice_desc, statisticcat_desc, and unit_desc."
     },
     {
-      "column": "domain_desc",
+      "column": "domain_desc (Domain)",
       "dimension": "The \"WHAT\" (or Commodity) dimension",
-      "max_length": 256,
+      "max_length": "256",
       "definition": "Generally another characteristic of operations that produce a particular commodity (e.g., ECONOMIC CLASS, AREA OPERATED, NAICS CLASSIFICATION, SALES). For chemical usage data, the domain describes the type of chemical applied to the commodity. The domain = TOTAL will have no further breakouts; i.e., the data value pertains completely to the short_desc."
     },
     {
-      "column": "domaincat_desc",
+      "column": "domaincat_desc (Domain Category)",
       "dimension": "The \"WHAT\" (or Commodity) dimension",
-      "max_length": 512,
+      "max_length": "512",
       "definition": "Categories or partitions within a domain (e.g., under domain = Sales, domain categories include $1,000 TO $9,999, $10,000 TO $19,999, etc)."
     },
     {
-      "column": "agg_level_desc",
+      "column": "agg_level_desc (Geographic Level)",
       "dimension": "The \"WHERE\" (or Location) dimension",
-      "max_length": 40,
+      "max_length": "40",
       "definition": "Aggregation level or geographic granularity of the data (e.g., State, Ag District, County, Region, Zip Code)."
     },
     {
       "column": "state_ansi",
       "dimension": "The \"WHERE\" (or Location) dimension",
-      "max_length": 2,
+      "max_length": "2",
       "definition": "American National Standards Institute (ANSI) standard 2-digit state codes."
     },
     {
       "column": "state_fips_code",
       "dimension": "The \"WHERE\" (or Location) dimension",
-      "max_length": 2,
+      "max_length": "2",
       "definition": "NASS 2-digit state codes; include 99 and 98 for US TOTAL and OTHER STATES, respectively; otherwise match ANSI codes."
     },
     {
       "column": "state_alpha",
       "dimension": "The \"WHERE\" (or Location) dimension",
-      "max_length": 2,
+      "max_length": "2",
       "definition": "State abbreviation, 2-character alpha code."
     },
     {
-      "column": "state_name",
+      "column": "state_name (State)",
       "dimension": "The \"WHERE\" (or Location) dimension",
-      "max_length": 30,
+      "max_length": "30",
       "definition": "State full name."
     },
     {
       "column": "asd_code",
       "dimension": "The \"WHERE\" (or Location) dimension",
-      "max_length": 2,
+      "max_length": "2",
       "definition": "NASS defined county groups, unique within a state, 2-digit ag statistics district code."
     },
     {
-      "column": "asd_desc",
+      "column": "asd_desc (Ag District)",
       "dimension": "The \"WHERE\" (or Location) dimension",
-      "max_length": 60,
+      "max_length": "60",
       "definition": "Ag statistics district name."
     },
     {
       "column": "county_ansi",
       "dimension": "The \"WHERE\" (or Location) dimension",
-      "max_length": 3,
+      "max_length": "3",
       "definition": "ANSI standard 3-digit county codes."
     },
     {
       "column": "county_code",
       "dimension": "The \"WHERE\" (or Location) dimension",
-      "max_length": 3,
+      "max_length": "3",
       "definition": "NASS 3-digit county codes; includes 998 for OTHER (COMBINED) COUNTIES and Alaska county codes; otherwise match ANSI codes."
     },
     {
-      "column": "county_name",
+      "column": "county_name (County)",
       "dimension": "The \"WHERE\" (or Location) dimension",
-      "max_length": 30,
+      "max_length": "30",
       "definition": "County name."
     },
     {
-      "column": "region_desc",
+      "column": "region_desc (Region)",
       "dimension": "The \"WHERE\" (or Location) dimension",
-      "max_length": 80,
+      "max_length": "80",
       "definition": "NASS defined geographic entities not readily defined by other standard geographic levels. A region can be a less than a state (Sub-State) or a group of states (Multi-State), and may be specific to a commodity."
     },
     {
-      "column": "zip_5",
+      "column": "zip_5 (Zip Code)",
       "dimension": "The \"WHERE\" (or Location) dimension",
-      "max_length": 5,
+      "max_length": "5",
       "definition": "US Postal Service 5-digit zip code."
     },
     {
       "column": "watershed_code",
       "dimension": "The \"WHERE\" (or Location) dimension",
-      "max_length": 8,
+      "max_length": "8",
       "definition": "US Geological Survey (USGS) 8-digit Hydrologic Unit Code (HUC) for watersheds."
     },
     {
-      "column": "watershed_desc",
+      "column": "watershed_desc (Watershed)",
       "dimension": "The \"WHERE\" (or Location) dimension",
-      "max_length": 120,
+      "max_length": "120",
       "definition": "Name assigned to the HUC."
     },
     {
       "column": "congr_district_code",
       "dimension": "The \"WHERE\" (or Location) dimension",
-      "max_length": 2,
+      "max_length": "2",
       "definition": "US Congressional District 2-digit code."
     },
     {
       "column": "country_code",
       "dimension": "The \"WHERE\" (or Location) dimension",
-      "max_length": 4,
+      "max_length": "4",
       "definition": "US Census Bureau, Foreign Trade Division 4-digit country code, as of April, 2007."
     },
     {
       "column": "country_name",
       "dimension": "The \"WHERE\" (or Location) dimension",
-      "max_length": 60,
+      "max_length": "60",
       "definition": "Country name."
     },
     {
       "column": "location_desc",
       "dimension": "The \"WHERE\" (or Location) dimension",
-      "max_length": 120,
+      "max_length": "120",
       "definition": "Full description for the location dimension."
     },
     {
-      "column": "year",
+      "column": "year (Year)",
       "dimension": "The \"WHEN\" (or Time) dimension",
-      "max_length": 4,
+      "max_length": "4",
       "definition": "The numeric year of the data."
     },
     {
-      "column": "freq_desc",
+      "column": "freq_desc (Period Type)",
       "dimension": "The \"WHEN\" (or Time) dimension",
-      "max_length": 30,
+      "max_length": "30",
       "definition": "Length of time covered (Annual, Season, Monthly, Weekly, Point in Time). Monthly often covers more than one month. Point in Time is as of a particular day."
     },
     {
       "column": "begin_code",
       "dimension": "The \"WHEN\" (or Time) dimension",
-      "max_length": 2,
+      "max_length": "2",
       "definition": "If applicable, a 2-digit code corresponding to the beginning of the reference period (e.g., for freq_desc = Monthly, begin_code ranges from 01 (January) to 12 (December))."
     },
     {
       "column": "end_code",
       "dimension": "The \"WHEN\" (or Time) dimension",
-      "max_length": 2,
+      "max_length": "2",
       "definition": "If applicable, a 2-digit code corresponding to the end of the reference period (e.g., the reference period of Jan thru Mar will have begin_code = 01 and end_code = 03)."
     },
     {
-      "column": "reference_period_desc",
+      "column": "reference_period_ desc (Period)",
       "dimension": "The \"WHEN\" (or Time) dimension",
-      "max_length": 40,
+      "max_length": "40",
       "definition": "The specific time frame, within a freq_desc."
     },
     {
       "column": "week_ending",
       "dimension": "The \"WHEN\" (or Time) dimension",
-      "max_length": 10,
+      "max_length": "10",
       "definition": "Week ending date, used when freq_desc = Weekly."
     },
     {
       "column": "load_time",
       "dimension": "The \"WHEN\" (or Time) dimension",
-      "max_length": 19,
+      "max_length": "19",
       "definition": "Date and time indicating when record was inserted into Quick Stats database."
     },
     {
-      "column": "Value",
+      "column": "value",
       "dimension": "The Data Value",
-      "max_length": 24,
+      "max_length": "24",
       "definition": "Published data value or suppression reason code."
     },
     {
-      "column": "CV (%)",
+      "column": "CV %",
       "dimension": "The Data Value",
-      "max_length": 7,
+      "max_length": "7",
       "definition": "Coefficient of variation. Available for the 2012 Census of Agriculture only. County-level CVs are generalized."
     }
   ]
