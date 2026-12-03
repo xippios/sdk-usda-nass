@@ -1538,6 +1538,43 @@ def test_the_scope_and_validate_filters_say_which_pairs_were_recorded() -> None:
     assert "own rule" not in beside
 
 
+def test_no_text_gives_the_two_recorded_columns_as_the_reason_for_every_pair() -> None:
+    """A sentence of the package that says that Quick Stats keeps one of two bounds, on
+    ``year`` and on ``week_ending``, beside the rule of one filter a column, says that the
+    rule is the package's own for every other pair, and no sentence says that no other pair
+    was sent, since ``state_alpha`` was sent twice under one key ("A column given twice";
+    https://github.com/xippios/sdk-usda-nass/pull/137, findings 1 and 2). The README,
+    ``CLAUDE.md``, ``docs/``, the fragments and the modules' texts are read, a module's
+    string constants, the refusals' texts and the docstrings that the tools give among them,
+    a sentence at a full stop before a capital."""
+    root = Path(__file__).resolve().parents[1]
+    documents = [
+        root / "README.md",
+        root / "CLAUDE.md",
+        *sorted((root / "docs").rglob("*.md")),
+        *sorted((root / "changelog").glob("*.md")),
+    ]
+    texts = [(path, path.read_text(encoding="utf-8")) for path in documents]
+    for path in sorted((root / "src").rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        texts += [
+            (path, node.value)
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        ]
+    stale = []
+    for path, written in texts:
+        text = " ".join(written.replace("`", "").split())
+        for sentence in re.split(r"(?<=\.) (?=[A-Z])", text):
+            said = sentence.lower()
+            own = "rule alone" in said or "rule of its own" in said
+            if "no other pair was sent" in said or (
+                "one of two" in said and "one column" in said and not own
+            ):
+                stale.append(f"{path.relative_to(root)}: {sentence[:120]}")
+    assert stale == []
+
+
 def test_the_count_task_is_count_data_with_no_alias() -> None:
     """The task of upstream's count operation takes the verb ``count_``, ``count_data``,
     and ``get_counts`` stands neither as a task nor as an alias of it (conventions §1,
@@ -2976,12 +3013,14 @@ def test_the_printed_fields_say_what_the_recorded_code_means() -> None:
 # --- One filter a column and a whole year (https://github.com/xippios/sdk-usda-nass/issues/45) ---
 
 ONE_OF_TWO = (
-    "Quick Stats keeps one of two bounds on year and one of two on week_ending, so the "
-    "package sends no two filters on one column."
+    "Quick Stats keeps one of two bounds on year and one of two on week_ending, and the "
+    "package, by a rule of its own, sends no two filters on one column."
 )
 """Why two filters on one column are refused: what the recordings show of ``year`` and of
 ``week_ending`` (``docs/upstream/OBSERVED.md``, "One bound on year a query" and "Two bounds
-on week_ending"), and no more, since no other pair was sent."""
+on week_ending"), and on every other column the package's rule alone, since no two different
+keys on one column were sent but those on ``year`` and ``week_ending``, and the one column
+given twice, ``state_alpha``, was given under one key ("A column given twice")."""
 A_RANGE_OF_YEARS = (
     "For a range of years, call get_data with split_by_year=True (over MCP, the tool "
     "usda_nass_get_data), or make one call for each year with year alone."
