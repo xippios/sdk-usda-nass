@@ -100,7 +100,13 @@ of one `year` without records says in its note that Quick Stats counted none, th
 also gives a year not yet published.
 
 Each record carries every column of Quick Stats under its upstream name; `value` stays
-the published string and `value_number` its parsed form. `meta.published_at` stays
+the published string and `value_number` its parsed form, and so do `cv_percent` and
+`cv_percent_number`. In place of a figure Quick Stats prints a code, such as `(D)` for a
+figure withheld to avoid disclosing data for individual operations: an answer of `get_data`
+says in `meta.notes` what each code that its records print means, in the words of NASS's
+[Quick Stats Glossary](https://quickstats.nass.usda.gov/src/glossary.pdf), with the
+records that print it, and names a code that the glossary does not define.
+`models.VALUE_CODES` holds the eight codes of the glossary. `meta.published_at` stays
 empty: Quick Stats publishes no release time and each row's `load_time` carries no zone,
 so nothing is read into it.
 

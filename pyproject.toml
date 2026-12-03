@@ -47,9 +47,11 @@ dev = [
   "respx>=0.22",
   "anyio>=4",
   "detect-secrets>=1.5",
-  # scripts/refresh_upstream.py's one converter, which the script runs with in the project's
-  # environment, pinned so that a refresh converts the pages alike and mypy reads its types.
+  # scripts/refresh_upstream.py's two converters, which the script runs with in the project's
+  # environment, pinned so that a refresh converts the pages alike and mypy reads their types:
+  # markdownify for the two HTML pages, pypdf for the text of the glossary's PDF.
   "markdownify==1.2.3",
+  "pypdf==7.2.0",
 ]
 
 [build-system]

@@ -18,15 +18,16 @@ src/xippios/usda/nass/
   errors.py          QueryTooLarge, core's with the year, NARROW, RECORD_LIMIT,
                      SPLIT_CEILING (20) and MCP_SPLIT_YEARS (11)
   models.py          ApiGetResponse, GetCountsResponse and QuickStatsRecord, the records of
-                     the three operations, and Column, the record of the column table; no
-                     value set written by hand
+                     the three operations, and Column, the record of the column table;
+                     VALUE_CODES, the codes printed in place of a figure in the glossary's
+                     words, the one value set written by hand, and GLOSSARY_TITLE
   api/api_get.py     api_GET, the records for a set of filters, core's Answer
   api/get_counts.py  get_counts, the count of a set of filters, core's Answer
   api/get_param_values.py  get_param_values, the values of one parameter, beside the
                      filters where given, core's Answer
   tasks.py           count_data, get_data, list_columns and list_param_values; SPLIT,
                      core's Ceiling of the split by year, with its two option hooks for
-                     --split-years
+                     --split-years; the notes on the codes that an answer's records print
   params.py          PACKAGED_LISTS, the eleven packaged lists, the column table, COLUMNS,
                      and the ten lists of a parameter's values, PACKAGED_PARAMS; codes() with
                      core's check, columns(), check_column() and validate_filters()
@@ -38,10 +39,14 @@ tests/
   test_refresh_reference.py  the reference script offline: its one Lists, its fetch, the
                      column table made from the snapshot without a request, the read
                      timeout of 300 seconds, a full run's ten requests and its stop
-  test_refresh_upstream.py   the snapshot script's declaration: its two pages, the
-                     converter, the attribution and the package's client
+  test_refresh_upstream.py   the snapshot script's declaration: its three pages, the
+                     converters, the glossary's text read from its PDF and its stop, the
+                     attribution, the client of the package's configuration, and a run's
+                     three requests, six at most, the seventh refused before it is sent,
+                     and its stop
   test_observed.py   docs/upstream/OBSERVED.md: each note's probe and the dates of its
                      samples, and no date of an answer in the package's own text
-docs/upstream/       api.md and param_define.md, the two pages converted to Markdown, and
-                     OBSERVED.md, the notes written by hand on what neither states
+docs/upstream/       api.md and param_define.md, the two HTML pages converted to Markdown,
+                     glossary.md, the Quick Stats Glossary's text read from its PDF, and
+                     OBSERVED.md, the notes written by hand on what no page states
 ```

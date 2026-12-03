@@ -20,6 +20,7 @@ keeps 20. The ceiling is process-wide: a Python or HTTP call made in the MCP ser
 process meets the MCP ceiling too.
 """
 
+import re
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
@@ -47,7 +48,13 @@ from xippios.usda.nass.errors import (
     SPLIT_CEILING,
     QueryTooLarge,
 )
-from xippios.usda.nass.models import Column, Filters, QuickStatsRecord
+from xippios.usda.nass.models import (
+    GLOSSARY_TITLE,
+    VALUE_CODES,
+    Column,
+    Filters,
+    QuickStatsRecord,
+)
 from xippios.usda.nass.params import (
     COLUMNS,
     PACKAGE,
@@ -186,6 +193,49 @@ def _passed_over_note(years: Sequence[int]) -> str:
         f"split_by_year passed over {joined}, for which Quick Stats counted no record, "
         f"{_NOT_YET_PUBLISHED}."
     )
+
+
+_CODE = re.compile(r"\((\w+)\)")
+"""A code as Quick Stats prints it in place of a figure, its letters in parentheses: ``(D)``."""
+
+
+def _code_note(code: str, printed: Mapping[str, int]) -> str:
+    """The note on one code: where the records print it and what the glossary says it means.
+
+    ``printed`` counts the records that print ``code`` in each field, ``value`` before
+    ``cv_percent``: ``{"value": 3, "cv_percent": 3}``.
+    """
+    places = [f"in {field} in {count}" for field, count in printed.items()]
+    places[0] += " record" if next(iter(printed.values())) == 1 else " records"
+    where = " and ".join(places)
+    letters = _CODE.fullmatch(code)
+    words = VALUE_CODES.get(letters[1]) if letters else None
+    if words is None:
+        return f"The {GLOSSARY_TITLE} does not define {code}, printed {where}."
+    return f'The {GLOSSARY_TITLE} defines {code}, printed {where}, as "{words}"'
+
+
+def _code_notes(records: Sequence[QuickStatsRecord]) -> list[str]:
+    """One note a code that ``records`` print in ``value`` or ``cv_percent``, in print order.
+
+    Each note gives the code's meaning in the glossary's words, ``VALUE_CODES``, or names a
+    code that the glossary lacks, the codes in the order that the records first print them
+    (sdk-core ADR-0067, decision 1). A code is the printed text, white space stripped, of a
+    field that holds text and no number, so the Census's ``(D)`` behind 17 spaces is
+    ``(D)``, and an empty ``cv_percent`` is none (``docs/upstream/OBSERVED.md``, "A code in
+    Value is padded with spaces"). The records keep what Quick Stats printed.
+    """
+    printed: dict[str, dict[str, int]] = {}
+    for record in records:
+        for field, text, number in (
+            ("value", record.value, record.value_number),
+            ("cv_percent", record.cv_percent, record.cv_percent_number),
+        ):
+            code = text.strip()
+            if code and number is None:
+                counts = printed.setdefault(code, {})
+                counts[field] = counts.get(field, 0) + 1
+    return [_code_note(code, counts) for code, counts in printed.items()]
 
 
 async def count_data_async(filters: Filters) -> Result[int]:
@@ -390,7 +440,9 @@ async def _split_by_year(
     data = [record for _, records in fetched for record in records]
     passed = [year for year, number in counts if not number]
     notes = [_passed_over_note(passed)] if passed else []
-    meta = _meta("api_GET", request, answered, total=first_count, notes=notes)
+    meta = _meta(
+        "api_GET", request, answered, total=first_count, notes=[*notes, *_code_notes(data)]
+    )
     return Result(data=data, meta=meta)
 
 
@@ -405,10 +457,11 @@ async def get_data_async(
     yet published: Quick Stats names no release. ``meta.notes`` says so. ``meta.total`` is
     the count ``count_data`` reported; a split sums no yearly counts into it and notes the
     years it passed over. Each record carries every Quick Stats column, ``value`` as printed
-    (``"510,000"`` or a code such as ``"(D)"``) beside ``value_number``. One call sends at
-    most 2 requests in 8 attempts, retries counted; ``split_by_year``, which fetches a range
-    year by year, at most 23 requests in 92 attempts at the MCP server's 11 years and 41
-    requests in 164 attempts at the 20 years of Python and HTTP.
+    (``"510,000"`` or a code such as ``"(D)"``) beside ``value_number``, and ``meta.notes``
+    says what each code means. One call sends at most 2 requests in 8 attempts, retries
+    counted; ``split_by_year``, which fetches a range year by year, at most 23 requests in 92
+    attempts at the MCP server's 11 years and 41 requests in 164 attempts at the 20 years of
+    Python and HTTP.
 
     Args:
         filters: Quick Stats columns, optionally suffixed with an operator, mapped to
@@ -498,6 +551,7 @@ async def get_data_async(
     # One year without records: Quick Stats names no release, so the note says what its
     # count of 0 may also mean (https://github.com/xippios/sdk-usda-esr/issues/88).
     notes = [_one_year_note(checked["year"])] if total == 0 and "year" in checked else []
+    notes += _code_notes(data)
     return Result(data=data, meta=_meta("api_GET", request, retrieved, total=total, notes=notes))
 
 

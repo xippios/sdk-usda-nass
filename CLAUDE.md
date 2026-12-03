@@ -14,7 +14,7 @@ this file.
 | --- | --- |
 | Upstream | USDA NASS Quick Stats, https://quickstats.nass.usda.gov |
 | API base URL | `https://quickstats.nass.usda.gov/api` |
-| Documentation | https://quickstats.nass.usda.gov/api, snapshotted in `docs/upstream/` |
+| Documentation | https://quickstats.nass.usda.gov/api, snapshotted in `docs/upstream/` with the column definitions and the Quick Stats Glossary, a PDF whose text pypdf reads |
 | Credentials | `NASS_API_KEY` from the environment, sent as the `key` query parameter |
 | Rate limit | 30 requests per minute, burst 1; a self-imposed pace, upstream documents none (sdk-core ADR-0033, decision 1); enforced client-side in `_client.py` |
 | Write tools | no, this package is read-only |
@@ -78,24 +78,63 @@ What Quick Stats does that `docs/upstream/` does not state stands in
 operation and its recording under `tests/fixtures/`. This section holds what the package
 does with it and cites a note by its heading.
 
-- `validate_filters` checks every key against `columns.csv` and the value of each packaged
-  parameter against its list before a request, since Quick Stats ignores a column it does
-  not know and counts no record for a value it does not know ("An unknown column is
-  ignored", "An unknown value counts 0"). It compares a value without regard to case, as
-  Quick Stats does ("A value's case is ignored"), and sends it as given.
-- `classify` maps the three error answers once ("Error answers"): HTTP 413 to
+- `validate_filters` checks every key against `columns.json`, the column table that
+  `list_columns` answers, and the value of each of the ten packaged parameters,
+  `commodity_desc` among them, against its list before a request, since Quick Stats ignores
+  a column it does not know and counts no record for a value it does not know ("An unknown
+  column is ignored", "An unknown value counts 0"). It compares a value without regard to
+  case, as Quick Stats does ("A value's case is ignored"), and sends it as given. The value
+  of a packaged parameter given with an operator, such as `commodity_desc__LIKE`, is not
+  checked against its list, the way to a value newer than the list; its key is still
+  checked, a `year__GE` still takes a whole year, and a second key on its column is still
+  refused.
+- `validate_filters` refuses before a request two keys on one column, whatever their
+  operators, those on `year` only where `get_data` does not split, since Quick Stats keeps
+  one of two bounds on `year` and on `week_ending` ("One bound on year a query", "Two
+  bounds on week_ending"); a `year`, bare or with a comparison, that is no whole year, since
+  Quick Stats answers `year=20x2` with the page of an outage ("A malformed year: HTTP
+  500"); and a key with `__` and no operator after it.
+- `list_param_values` refuses a `param` that `columns.json` lacks before a request, naming
+  the closest columns. No refusal and no tool's text names a file under `docs/`, which the
+  wheel does not hold: a refusal of an unknown column names `list_columns` and its tool.
+- `classify` maps three of the four error answers once ("Error answers"): HTTP 413 to
   `QueryTooLarge`, HTTP 400 `bad request - invalid query` to `NotFoundError`, since
   `get_counts` counts 0 for its filters ("Filters that match no record"), and HTTP 400
-  `no value` of `get_param_values` by the name it answers: a name that `columns.csv` lacks
+  `no value` of `get_param_values` by the name it answers: a name that `columns.json` lacks
   to `InvalidRequestError`, upstream's refusal of the call as given, and a column of the
-  table to `NotFoundError`.
-- `get_data(split_by_year=True)` splits a two-sided year range by year and never counts it
-  whole, since Quick Stats counts `year__GE` with `year__LE` as `year__GE` alone ("One bound
-  on year a query"); the docstrings of `count_data` and `get_data` say so to a caller.
-- The packaged lists are declared as `PACKAGED_PARAMS` in `params.py`, the nine parameters
-  that `get_param_values` lists, which the reference script hands core's frame as
-  `packaged`: where `/refresh-reference-data` names `PACKAGED_LISTS`, read `PACKAGED_PARAMS`.
-  No list declares an enum, so the frame leaves `enums.py` alone and the package ships none.
+  table to `NotFoundError`. The fourth, HTTP 500 with the page of an outage, stays core's
+  `UpstreamError`, since it cannot be told from an outage.
+- `count_data` and `get_data` without the split refuse two filters on `year` before a
+  request, and `get_data(split_by_year=True)` splits a two-sided year range by year and
+  never counts it whole, since Quick Stats counts `year__GE` with `year__LE` as `year__GE`
+  alone ("One bound on year a query"); the docstrings of `count_data` and `get_data` say so
+  to a caller.
+- The packaged lists are declared in `params.py`: `PACKAGED_PARAMS`, the ten parameters
+  that `get_param_values` lists, and `PACKAGED_LISTS`, those ten after `columns`, the column
+  table that `list_columns` answers, which the reference script makes from
+  `docs/upstream/param_define.md` without a request and hands core's frame with the ten as
+  `packaged`. No list declares an enum, so the frame leaves `enums.py` alone and the package
+  ships none. After a refresh of the snapshot, `scripts/refresh_reference.py --only
+  columns` writes the column table again with the snapshot's time and sends nothing.
+- `models.VALUE_CODES` holds the eight codes of the Quick Stats Glossary,
+  `docs/upstream/glossary.md`, that a record may print in `Value` and `CV (%)` in place of
+  a figure, with the glossary's words, and a test holds it against that page (sdk-core
+  ADR-0061, decision 12). The recordings print `(D)` alone, in the Census ("A code in
+  Value is padded with spaces"), and the other seven stand by the glossary; the docstrings
+  of `value`, `value_number`, `cv_percent` and `cv_percent_number` give `(D)` with its
+  meaning. An answer of `get_data`, split or not, says in `meta.notes` what each code that
+  its records print means, one note a code with the records that print it, and names a
+  code that the glossary lacks (sdk-core ADR-0067, decision 1). The note stands where the
+  MCP cap cuts the records, as it cuts the three withheld counties of the recorded Census
+  answer.
+- The snapshot script reads the glossary's PDF with pypdf, the source's own dependency,
+  pinned in the dev group beside markdownify, and keeps each page's text in a fenced block;
+  a glossary with no section Abbreviations stops the run before anything is written. A run
+  sends 3 requests, one a page, and 6 at most: core's frame asks a page once more after a
+  network error, a 5xx or a 429, and follows a redirect on a page's host, up to 10 for one
+  request, each a request, so the script's client, a `budgeted` one of the package's
+  configuration, refuses the seventh before it is sent and the run stops with nothing
+  written.
 - `get_data(split_by_year=True)` splits one call into at most `tasks.SPLIT.value` years,
   core's `Ceiling`: 20 in Python and over HTTP, 11 on the MCP server by default, whose
   `--split-years` sets 1 to 20. One year costs two keyed requests, its count and its data,
