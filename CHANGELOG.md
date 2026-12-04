@@ -4,6 +4,106 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/) (pre-1.0: breaking changes bump the minor).
 
+## [0.5.0] - 2026-12-04
+
+### Added
+
+- An answer of `get_data` says in `meta.notes` what each code that its records print in
+  place of a figure means, such as `(D)` in `value` and `cv_percent`, in the words of NASS's
+  Quick Stats Glossary, one note a code with the records that print it, and names a code
+  that the glossary does not define. The note stands where the MCP server's cap cuts the
+  records. `models.VALUE_CODES` holds the glossary's eight codes, and the documentation's
+  snapshot keeps its text as `docs/upstream/glossary.md`. (sdk-core ADR-0067,
+  https://github.com/xippios/sdk-usda-nass/issues/53)
+- `list_param_values` takes `filters`, checked as `count_data` checks them, and lists the
+  values that Quick Stats gives beside them, such as the 48 classes of `CATTLE` for
+  `class_desc`, and the empty list where no record matches. A list with filters is fetched
+  live, a packaged one too, and kept for a day, and the cap's note of
+  `usda_nass_list_param_values` names `filters`.
+  (https://github.com/xippios/sdk-usda-nass/issues/48)
+- `docs/upstream/OBSERVED.md` notes from recordings, with no task changed, what Quick Stats
+  does with filters that its documentation leaves open, each note with what it leaves open.
+  The data reads `year__GE` with `year__LE` as the count does, answers two bounds on
+  `week_ending` with the weeks of the lower one and narrows a list of values by filters. A
+  `state_alpha` given twice, `VA` and `IA`, counts 14, read as the two states taken as
+  alternatives though 14 also fits a query that keeps `VA` and drops `IA`, and the one
+  malformed `year` sent, `20x2`, was answered with HTTP 500, which the recordings do not
+  tell from an outage. (https://github.com/xippios/sdk-usda-nass/issues/52)
+- `list_columns`, over MCP `usda_nass_list_columns`, lists the 39 columns that a filter can
+  name, each with its name, dimension, maximum length and definition as upstream's page
+  prints them, and beside them `column_label`, the name that a filter takes, and
+  `max_length_number`. Its description gives the seven operators with their signs. It answers
+  from the package, with no request and no key, and the MCP server's instructions name it
+  first, before the values, the count and the data.
+  (https://github.com/xippios/sdk-usda-nass/issues/47,
+  https://github.com/xippios/sdk-usda-nass/issues/124)
+
+### Changed
+
+- The refusal of an unknown column, as a filter's key or as `param`, ends with `list_columns`
+  and its MCP tool, where it named `docs/upstream/param_define.md`, a file that the package
+  does not hold, and so do the tools' texts. It finds the closest columns without regard to
+  case, so `COMMODITY_DESC` is led to `commodity_desc`.
+  (https://github.com/xippios/sdk-usda-nass/issues/47)
+- `list_param_values` refuses a `param` that is no column before a request, says so and names
+  the closest columns. Quick Stats refused the one unknown name that was sent, `not_a_column`,
+  after a request, and the class stays `InvalidRequestError`. A column in another case,
+  `COMMODITY_DESC`, or as upstream's page spells it, `value` and `CV %`, is refused without its
+  answer being known. (sdk-core ADR-0041, https://github.com/xippios/sdk-usda-nass/issues/47)
+
+### Fixed
+
+- The text of `filters` of `count_data` and `get_data`, in the tools' input schemas too, says
+  that an integer for a parameter with a packaged list raises `InvalidRequestError`, where it
+  named `UnknownCode` alone. (https://github.com/xippios/sdk-usda-nass/issues/106)
+
+### Breaking
+
+- `xippios.usda.nass.params` no longer exports `Column` and `column_hint`, which it exported
+  in 0.4.0. `Column` lives in `xippios.usda.nass.models`, imported as
+  `from xippios.usda.nass.models import Column`. `column_hint(name)`, which gave the text that
+  named the closest columns, is replaced by `unknown_column(given, sent)`, imported as
+  `from xippios.usda.nass.params import unknown_column`, which gives the whole
+  `InvalidRequestError` with the closest columns and `list_columns` named and takes in `sent`
+  what the refusal says was sent. (https://github.com/xippios/sdk-usda-nass/issues/133)
+- `columns.json` and the `Column` records of `params.columns()` hold the page of column
+  definitions as printed, `column` such as `commodity_desc (Commodity)` and `max_length` as
+  text such as `"80"`, where `column` held the name that a filter takes and `max_length` an
+  integer, and `column_label` and `max_length_number` stand beside them with those readings.
+  The table ships as the packaged list `reference/columns.json`, read with core's
+  `PackagedList`, in place of `reference/columns.csv`, and carries the time of the
+  documentation's snapshot that it is made from. (sdk-core ADR-0060,
+  https://github.com/xippios/sdk-usda-nass/issues/47,
+  https://github.com/xippios/sdk-usda-nass/issues/124)
+- `count_data`, `get_data` and `list_param_values` with `filters` refuse a `commodity_desc`
+  that the packaged list lacks before a request with `UnknownCode`, naming the closest
+  commodities, `CORN` for `CORNN`, where it was sent as given. `commodity_desc` is the tenth
+  packaged list, so `list_param_values("commodity_desc")` answers from the package without a
+  request, and a value given with an operator, such as `commodity_desc__LIKE`, is not checked
+  against the list, the way to a commodity newer than it.
+  (https://github.com/xippios/sdk-usda-nass/issues/49)
+- A filter key with `__` and no operator after it, such as `year__` or `state_alpha__`, is
+  refused before a request with `InvalidRequestError`, as an unknown operator is, where it was
+  sent as given and its value went unchecked.
+  (https://github.com/xippios/sdk-usda-nass/issues/117)
+- `count_data` and `get_data` refuse a `year`, bare or with `__LE`, `__LT`, `__GT`, `__GE` or
+  `__NE`, that is no whole year before a request with `InvalidRequestError`. `year=20x2` was
+  sent four times and raised `UpstreamError` with the page of an outage, which an
+  `except UpstreamError` no longer catches. A whole year is an integer or a text of digits,
+  and a pattern of `__LIKE` or `__NOT_LIKE` stays unchecked.
+  (https://github.com/xippios/sdk-usda-nass/issues/45)
+- The HTTP route of `list_param_values`, `/usda-nass/list_param_values`, is a `POST` whose
+  JSON body holds `param` and `filters`, where it was a `GET` with `param` as a query
+  parameter, since `filters` is a mapping. (https://github.com/xippios/sdk-usda-nass/issues/48)
+- `count_data` and `get_data` refuse two filters on one column, such as `year__GE` with
+  `year__LE`, before a request with `InvalidRequestError`, where they were sent: a pair of
+  bounds on `year` or on `week_ending` was answered for another range, since Quick Stats keeps
+  one of the two, and the other pairs, such as two bounds on `load_time`, are refused by the
+  package's rule alone. A pair on `year` over 50,000 records raised `QueryTooLarge` from `get_data`
+  after its count, which an `except QueryTooLarge` no longer catches. On `year` the refusal
+  names `get_data` with `split_by_year=True`, which still takes `year__GE` with `year__LE`, and
+  one call for each year. (https://github.com/xippios/sdk-usda-nass/issues/45)
+
 ## [0.4.0] - 2026-12-02
 
 ### Added

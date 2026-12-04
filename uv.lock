@@ -1485,7 +1485,7 @@ testing = [
 
 [[package]]
 name = "xippios-usda-nass"
-version = "0.4.0"
+version = "0.5.0"
 source = { editable = "." }
 dependencies = [
     { name = "xippios-core" },
