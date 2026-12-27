@@ -97,16 +97,29 @@ does with it and cites a note by its heading.
   refuses a `year`, bare or with a comparison, that is no whole year, since Quick Stats
   answers `year=20x2` with the page of an outage ("A malformed year: HTTP 500"), and a key
   with `__` and no operator after it.
+- `filters` takes a list of values under a key without an operator, `year` apart, in
+  `count_data`, `get_data` and `list_param_values`, and `validate_filters` checks each
+  value of a list as it checks a single one, since Quick Stats reads a column given twice
+  as alternatives ("A column given twice"). The recordings give `state_alpha` and
+  `commodity_desc` two values each, so a list on another column, of more values or beside
+  the `param` of `get_param_values` stands on that reading alone. `validate_filters`
+  refuses before a request a list under a key with an operator, a list on `year`, an empty
+  list, which would send no filter on its column, and a value that is a sequence but no
+  text, a list or a tuple, `bytes` or a `range` say, alone or inside a list.
 - `list_param_values` refuses a `param` that `columns.json` lacks before a request, naming
   the closest columns. No refusal and no tool's text names a file under `docs/`, which the
   wheel does not hold: a refusal of an unknown column names `list_columns` and its tool.
-- `classify` maps three of the four error answers once ("Error answers"): HTTP 413 to
+- `classify` maps three of the error answers once ("Error answers"): HTTP 413 to
   `QueryTooLarge`, HTTP 400 `bad request - invalid query` to `NotFoundError`, since
   `get_counts` counts 0 for its filters ("Filters that match no record"), and HTTP 400
   `no value` of `get_param_values` by the name it answers: a name that `columns.json` lacks
   to `InvalidRequestError`, upstream's refusal of the call as given, and a column of the
-  table to `NotFoundError`. The fourth, HTTP 500 with the page of an outage, stays core's
-  `UpstreamError`, since it cannot be told from an outage.
+  table to `NotFoundError`. The others keep the class that core gives their status: HTTP
+  500 with the page of an outage stays `UpstreamError`, since it cannot be told from an
+  outage, and HTTP 401 to a call without a key and the HTTP 403 of the gateway in front of
+  Quick Stats stay `AuthError` ("A call without a key: HTTP 401, or the gateway's HTTP
+  403"). So an `AuthError` whose `status` is 403 does not say that the key was refused, and
+  a task without `NASS_API_KEY` raises `ConfigError` before a request.
 - `count_data` and `get_data` without the split refuse two filters on `year` before a
   request, and `get_data(split_by_year=True)` splits a two-sided year range by year and
   never counts it whole, since Quick Stats counts `year__GE` with `year__LE` as `year__GE`
