@@ -1,7 +1,7 @@
 {
   "param": "agg_level_desc",
   "endpoint": "get_param_values",
-  "fetched": "2026-12-03T11:58:12Z",
+  "fetched": "2026-12-27T04:54:42Z",
   "records": [
     {
       "agg_level_desc": "AGRICULTURAL DISTRICT"

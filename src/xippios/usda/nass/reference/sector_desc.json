@@ -1,7 +1,7 @@
 {
   "param": "sector_desc",
   "endpoint": "get_param_values",
-  "fetched": "2026-12-03T11:58:06Z",
+  "fetched": "2026-12-27T04:54:36Z",
   "records": [
     {
       "sector_desc": "ANIMALS & PRODUCTS"

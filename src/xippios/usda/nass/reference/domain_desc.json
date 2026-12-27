@@ -1,7 +1,7 @@
 {
   "param": "domain_desc",
   "endpoint": "get_param_values",
-  "fetched": "2026-12-03T11:58:24Z",
+  "fetched": "2026-12-27T04:54:55Z",
   "records": [
     {
       "domain_desc": "AREA"
@@ -1531,7 +1531,13 @@
       "domain_desc": "SALES TO CONSUMER MARKETS"
     },
     {
+      "domain_desc": "SALES TO INSTITUTIONS"
+    },
+    {
       "domain_desc": "SALES TO INSTITUTIONS & INTERMEDIATE MARKETS"
+    },
+    {
+      "domain_desc": "SALES TO INTERMEDIATE MARKETS"
     },
     {
       "domain_desc": "SALES TO RETAIL MARKETS"
