@@ -13,6 +13,7 @@ from collections.abc import Callable, Iterable, Iterator
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -3601,6 +3602,51 @@ def test_several_values_are_checked_and_sent_as_a_list_of_the_packages_own() -> 
     checked = validate_filters({"state_alpha": given, "county_name": ("ADAMS", "ALLEN")})
     given.append("XX")
     assert checked == {"state_alpha": ["VA", "ia"], "county_name": ["ADAMS", "ALLEN"]}
+
+
+def no_value(key: str, value: object) -> str:
+    """The refusal of ``value``, a sequence that is no text, as one value of ``key``."""
+    return (
+        f"{key}={value!r} is not a text or a whole number. Nothing was sent. Give a text or a "
+        "whole number, or for a column without an operator, year apart, a list of them."
+    )
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "refusal"),
+    [
+        ("county_name", b"ADAMS", no_value("county_name", b"ADAMS")),
+        ("county_name__LIKE", b"ADAMS%", no_value("county_name__LIKE", b"ADAMS%")),
+        ("county_name", bytearray(b"ADAMS"), no_value("county_name", bytearray(b"ADAMS"))),
+        ("county_code", range(1, 4), no_value("county_code", range(1, 4))),
+        ("county_name", ["ADAMS", b"ALLEN"], no_value("county_name", b"ALLEN")),
+        ("county_name", [["ADAMS", "ALLEN"]], no_value("county_name", ["ADAMS", "ALLEN"])),
+        ("state_alpha", b"VA", "b'VA' is not a text code: state_alpha takes the text codes of "),
+        ("year", b"2012", not_a_year("year", b"2012")),
+    ],
+    ids=[
+        "bytes",
+        "bytes-under-an-operator",
+        "bytearray",
+        "range",
+        "bytes-in-a-list",
+        "list-in-a-list",
+        "bytes-for-a-packaged-parameter",
+        "bytes-for-a-year",
+    ],
+)
+def test_a_sequence_that_is_no_list_is_refused_and_never_read_as_several_values(
+    respx_mock: respx.MockRouter, key: str, value: Any, refusal: str
+) -> None:
+    """Python counts ``bytes`` and a ``range`` among the sequences of integers, so ``b"ADAMS"``
+    would be asked for as the five codes of its letters. Several values are a list or a tuple,
+    each a text or a whole number, and another sequence is one value of the wrong kind, which
+    a packaged parameter and ``year`` refuse in the words they have for it. JSON holds no such
+    value, so the refusal is a Python caller's alone, and no route is mounted."""
+    with pytest.raises(InvalidRequestError) as info:
+        tasks.count_data({key: value})
+    assert str(info.value).startswith(refusal)
+    assert not respx_mock.calls
 
 
 @pytest.mark.anyio
