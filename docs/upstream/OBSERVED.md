@@ -77,7 +77,8 @@ Probe: 2026-12-03, `get_counts` and `api_GET`; samples
 `get_param_values` of `param=source_desc` without a key answers HTTP 401 with
 `{"error":["unauthorized"]}`, the message that the documentation gives to a missing or an
 invalid key, without a status. The answer names the server `Kestrel` and carries no
-`content-type`. No invalid key was sent.
+`content-type`: its status, these two headers and its body were read. No invalid key was
+sent.
 
 On another network the gateway in front of Quick Stats answered the same request with HTTP
 403 and a page of HTML titled `403 Forbidden`, which names

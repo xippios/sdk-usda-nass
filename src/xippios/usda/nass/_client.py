@@ -97,11 +97,13 @@ def classify(response: httpx.Response) -> XippiosError | None:
     cannot be told from an outage, so it stays core's ``UpstreamError`` after the client's
     retries, and the tasks refuse a ``year`` that is no whole year before a request
     (``validate_filters``). HTTP 401 ``{"error": ["unauthorized"]}``, to a call without a
-    key, stays core's ``AuthError``, and so does the HTTP 403 of the gateway in front of Quick
-    Stats, which refused a network with a key and without one, so an ``AuthError`` whose
-    ``status`` is 403 does not say that the key was refused. Each error names
-    the request by core's ``request_description``, its method and path, never its host or
-    its query, which carries the key (conventions §5; sdk-core ADR-0030).
+    key, stays core's ``AuthError``, which only a client built without ``auth`` meets for a
+    missing key: ``client`` raises ``ConfigError`` before the request. The HTTP 403 of the
+    gateway in front of Quick Stats, which refused a network with a key and without one,
+    stays an ``AuthError`` too, so one whose ``status`` is 403 does not say that the key was
+    refused. Each error names the request by core's ``request_description``, its method and
+    path, never its host or its query, which carries the key (conventions §5; sdk-core
+    ADR-0030).
     """
     request = request_description(response)
     if response.status_code == 413:
