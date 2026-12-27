@@ -72,6 +72,26 @@ Probe: 2026-12-03, `get_counts` and `api_GET`; samples
 `tests/fixtures/get_counts/corn_VA_area_planted_year_20x2.json` and
 `tests/fixtures/api_get/corn_VA_area_planted_year_20x2.json`.
 
+### A call without a key: HTTP 401, or the gateway's HTTP 403
+
+`get_param_values` of `param=source_desc` without a key answers HTTP 401 with
+`{"error":["unauthorized"]}`, the message that the documentation gives to a missing or an
+invalid key, without a status. The answer names the server `Kestrel` and carries no
+`content-type`. No invalid key was sent.
+
+On another network the gateway in front of Quick Stats answered the same request with HTTP
+403 and a page of HTML titled `403 Forbidden`, which names
+`Microsoft-Azure-Application-Gateway/v2`, as the header `server` does. That network had got
+the same page with a key two minutes before, so this 403 says nothing about the key. The
+network that got the HTTP 401 is in the United States, and which rule of the gateway refuses
+the other one is not known.
+
+Observed: 2026-12-27, `get_param_values`; the request
+`GET /api/get_param_values/?param=source_desc` of 2026-12-27, which kept no answer, sent at
+03:20 UTC with a key and at 03:22 UTC without one from the refused network, and at 04:54 UTC
+without one from the network in the United States
+(https://github.com/xippios/sdk-usda-nass/issues/151).
+
 ## Filters
 
 ### One bound on year a query
