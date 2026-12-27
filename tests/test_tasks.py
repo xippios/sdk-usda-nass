@@ -1004,8 +1004,8 @@ def test_list_param_values_of_a_name_the_column_table_lacks_is_refused_before_an
     respx_mock: respx.MockRouter, param: str, refusal: str
 ) -> None:
     """A name that no column of the packaged table holds is refused before a request, in the
-    words of the refusal of the same name as a filter's key. Quick Stats refused the one
-    unknown name that was sent, ``not_a_column``, with HTTP 400, so the class stays that
+    words of the refusal of the same name as a filter's key. Quick Stats refused the three
+    unknown names that were sent, ``not_a_column`` first, with HTTP 400, so the class stays that
     refusal's, ``InvalidRequestError``, and is no ``UnknownCode`` (conventions §5; sdk-core
     ADR-0041, decision 8; https://github.com/xippios/sdk-usda-nass/issues/47). No route is
     mounted, so a request would fail loudly."""
@@ -1060,6 +1060,30 @@ async def test_the_wrapper_maps_upstreams_refusal_of_a_name_the_column_table_lac
     assert str(info.value) == (
         "'not_a_column' is not a Quick Stats column. GET /api/get_param_values/ answered "
         f'HTTP 400 with "no value". {COLUMNS_LISTED}'
+    )
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("param", "near"),
+    [("COMMODITY_DESC", "commodity_desc, domaincat_desc, domain_desc"), ("value", "Value")],
+    ids=["in-another-case", "as-the-page-prints-it"],
+)
+async def test_the_wrapper_maps_upstreams_refusal_of_a_columns_other_spelling(
+    replay_fixture: Callable[[str, str], respx.Route], param: str, near: str
+) -> None:
+    """Characterisation at layer 1, as for ``not_a_column``: Quick Stats answers
+    ``COMMODITY_DESC``, a column's name in another case, and ``value``, as its page of column
+    definitions prints ``Value``, with HTTP 400 ``no value`` under the name as sent. Each is
+    upstream's refusal of the call as given, an ``InvalidRequestError`` that names the column
+    to send in its place (conventions §5; https://github.com/xippios/sdk-usda-nass/issues/123)."""
+    route = replay_fixture("get_param_values", f"unknown_param_{param}")
+    with pytest.raises(InvalidRequestError) as info:
+        await api.get_param_values(param)
+    assert sent_query(route) == {"param": param, "key": REDACTED}
+    assert str(info.value) == (
+        f"{param!r} is not a Quick Stats column; did you mean {near}? GET "
+        f'/api/get_param_values/ answered HTTP 400 with "no value". {COLUMNS_LISTED}'
     )
 
 

@@ -42,10 +42,20 @@ and `tests/fixtures/get_counts/no_match.json`.
 ### An unknown parameter of get_param_values: HTTP 400
 
 `get_param_values` of `param=not_a_column` answers HTTP 400 with
-`{"not_a_column":["no value"]}`, keyed by the parameter as a list's answer is.
+`{"not_a_column":["no value"]}`, keyed by the parameter as a list's answer is. A column's name
+in another case and one as the documentation's table prints it are answered alike:
+`param=COMMODITY_DESC` with HTTP 400 and `{"COMMODITY_DESC":["no value"]}`, where
+`param=commodity_desc` lists the commodities, and `param=value` with HTTP 400 and
+`{"value":["no value"]}`. The reading is that the case of a parameter's name counts, where a
+value's does not ("A value's case is ignored"), and it stands on this one name. The table's
+`CV %` was not sent, nor were `Value` and `CV (%)`, as a record of `api_GET` names the two
+columns, so the refusal of `value` is not shown to come from its spelling.
 
-Probe: 2026-10-22, `get_param_values`; sample
-`tests/fixtures/get_param_values/unknown_param.json`.
+Probe: 2026-10-22 and 2026-12-27, `get_param_values`; samples
+`tests/fixtures/get_param_values/unknown_param.json`, recorded 2026-10-22,
+`tests/fixtures/get_param_values/unknown_param_COMMODITY_DESC.json` and
+`tests/fixtures/get_param_values/unknown_param_value.json`, recorded 2026-12-27, and
+`tests/fixtures/get_param_values/commodity_desc.json`, recorded 2026-10-28.
 
 ### A malformed year: HTTP 500
 
