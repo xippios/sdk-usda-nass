@@ -124,17 +124,30 @@ Probe: 2026-12-03, `api_GET`; samples
 
 ### A column given twice
 
-`state_alpha=VA&state_alpha=IA` counts 14 corn prices of 2023, where Iowa alone counted 13 on
-2026-10-28 and the data of `year__GE=2023` with `year__LE=2023`, recorded seven seconds before,
-still holds Iowa's 13 of 2023. The reading is that Quick Stats counts the two states as
-alternatives, which its documentation does not state, and it assumes one record for Virginia.
-Virginia alone was not counted, so 14 also fits a query that keeps `VA` and drops `IA`, and no
-other column was given twice.
+A column given twice counts the records of either value: on the two columns sent, Quick Stats
+takes the values as alternatives, which its documentation does not state. Corn prices of 2023
+count 1 for Virginia alone, 13 for Iowa alone and 14 with `state_alpha=VA&state_alpha=IA`, and
+`api_GET` answers the two with 14 records, Virginia's one and the 13 that it answered for Iowa
+alone. Virginia's records of 2012 at the state level count 1,972 with `commodity_desc=CORN`,
+1,558 with `commodity_desc=SOYBEANS` and 3,530, their sum, with the two.
 
-Probe: 2026-12-03, `get_counts` and `api_GET`; samples
-`tests/fixtures/get_counts/corn_price_received_VA_and_IA_2023.json`,
-`tests/fixtures/api_get/corn_price_received_IA_year_ge_2023_le_2023.json` and, recorded
-2026-10-28, `tests/fixtures/get_counts/corn_price_received_IA_2023.json`.
+`state_alpha=IA&state_alpha=VA` counts 14 as well, but its answer, recorded within five seconds
+of that of the other order, carries `x-cache: Hit`, where the other six of the run carry
+`Miss`. The reading is that the proxy in front takes the two orders for one query and answered
+from its cache, so Quick Stats itself is not shown to have read this order. `commodity_desc` was
+given in one order. No third column was given twice, no column three times, and neither `year`
+nor a key with an operator was.
+
+Probe: 2026-12-27, `get_counts` and `api_GET`; samples
+`tests/fixtures/get_counts/corn_price_received_VA_2023.json`,
+`tests/fixtures/get_counts/corn_price_received_VA_IA_2023.json`,
+`tests/fixtures/get_counts/corn_price_received_IA_VA_2023.json`,
+`tests/fixtures/api_get/corn_price_received_VA_IA_2023.json`,
+`tests/fixtures/get_counts/corn_soybeans_VA_2012_state.json`,
+`tests/fixtures/get_counts/corn_VA_2012_state.json` and
+`tests/fixtures/get_counts/soybeans_VA_2012_state.json`, and of Iowa alone
+`tests/fixtures/get_counts/corn_price_received_IA_2023.json`, recorded 2026-10-28, and
+`tests/fixtures/api_get/corn_price_received_IA_2023.json`, recorded 2026-10-22.
 
 ### No corn yield of a county outside the domain TOTAL
 

@@ -152,8 +152,9 @@ _ONE_OF_TWO = (
 """Why two filters on one column are refused: what the recordings show of ``year`` and of
 ``week_ending`` (``docs/upstream/OBSERVED.md``, "One bound on year a query" and "Two bounds
 on week_ending"), and on every other column the package's rule alone, since no two different
-keys on one column were sent but those on ``year`` and ``week_ending``, and the one column
-given twice, ``state_alpha``, was given under one key ("A column given twice")."""
+keys on one column were sent but those on ``year`` and ``week_ending``, and the two columns
+given twice, ``state_alpha`` and ``commodity_desc``, were each given under one key ("A column
+given twice")."""
 
 _A_RANGE_OF_YEARS = (
     "For a range of years, call get_data with split_by_year=True (over MCP, the tool "
@@ -180,11 +181,11 @@ def _check_one_a_column(filters: Filters, *, split_by_year: bool) -> None:
     Quick Stats keeps one of two bounds on ``year`` and on ``week_ending``
     (``docs/upstream/OBSERVED.md``, "One bound on year a query" and "Two bounds on
     week_ending"), so it answers for another range than the one asked for. No two different
-    keys on one column were sent but those on ``year`` and ``week_ending``, and the one column
-    given twice, ``state_alpha``, was given under one key ("Two bounds on week_ending", "A
-    column given twice"). A pair on another column is refused alike, whatever its operators,
-    by the package's rule alone, since an answer that cannot be told from a true one is the
-    one this check keeps from the caller.
+    keys on one column were sent but those on ``year`` and ``week_ending``, and the two columns
+    given twice, ``state_alpha`` and ``commodity_desc``, were each given under one key ("Two
+    bounds on week_ending", "A column given twice"). A pair on another column is refused
+    alike, whatever its operators, by the package's rule alone, since an answer that cannot be
+    told from a true one is the one this check keeps from the caller.
     ``split_by_year`` leaves the filters on ``year`` to ``get_data``'s split, which reads its
     three forms itself.
     """
