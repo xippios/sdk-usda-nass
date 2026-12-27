@@ -1492,15 +1492,16 @@ def test_the_readme_scope_names_what_no_caller_reaches() -> None:
     """The README's ``## Scope`` names the three operations of Quick Stats and each
     documented choice that a caller cannot make in a bullet of its own with its public
     issue (https://github.com/xippios/sdk-faostat/issues/58, part 2): ``format`` and
-    ``callback`` of ``api_GET``, the Data Set Download files that the documentation
-    names past 50,000 records, and a second filter on one column. A query of a task that
-    left stays one ``get_data`` call."""
+    ``callback`` of ``api_GET``, whose issue is the decision that the other formats are
+    not offered, the Data Set Download files that the documentation names past 50,000
+    records, and a second filter on one column. A query of a task that left stays one
+    ``get_data`` call."""
     bullets, beside = _scope()
     text = " ".join([beside, *bullets])
     for operation in ("`api_GET`", "`get_counts`", "`get_param_values`"):
         assert operation in text, operation
     choices = (
-        (("`format`", "`callback`"), 65),
+        (("`format`", "`callback`"), 142),
         (("Data Set Download",), 66),
         (("second filter on one column",), 45),
     )
