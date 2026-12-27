@@ -75,15 +75,22 @@ A page an anonymous client cannot read is requested once and listed under Not fe
 
 | File | URL | Fetched | HTTP | Bytes | sha256 | ETag | Last-Modified | Note |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| api.md | https://quickstats.nass.usda.gov/api | 2026-12-03T13:12:10Z | 200 | 101670 | 6e655027b3801414367b117985338459c532e9252efefadfeb54f0ca9b62da13 | - | - | converted to Markdown; the column-definitions table has merged cells and is kept as HTML |
-| param_define.md | https://quickstats.nass.usda.gov/param_define | 2026-12-03T13:12:10Z | 200 | 68712 | c7613adf3233dba37736bf3eabf7c7534287c7af089d051c05b4469863d34903 | - | - | converted to Markdown; the column-definitions table has merged cells and is kept as HTML |
-| glossary.md | https://quickstats.nass.usda.gov/src/glossary.pdf | 2026-12-03T13:12:10Z | 200 | 57810 | 840cab321b33603ca246422b595018f074317fb496220592bf3dc6167dd83a66 | - | - | the PDF's text read by pypdf, a fenced block a page |
+| api.md | https://quickstats.nass.usda.gov/api | 2026-12-27T08:37:05Z | 200 | 101338 | c1bb8230fd8a0c246e26368020fbf239a4affb251d31543e70b39bd75bb47171 | - | - | converted to Markdown; the column-definitions table has merged cells and is kept as HTML |
+| param_define.md | https://quickstats.nass.usda.gov/param_define | 2026-12-27T08:37:05Z | 200 | 68380 | 4e4d5fa2523e0effb3efbd1decb06d526cce26add36b5f38d793483caabc9fa9 | - | - | converted to Markdown; the column-definitions table has merged cells and is kept as HTML |
+| glossary.md | https://quickstats.nass.usda.gov/src/glossary.pdf | 2026-12-27T08:37:05Z | 200 | 57810 | 840cab321b33603ca246422b595018f074317fb496220592bf3dc6167dd83a66 | - | - | the PDF's text read by pypdf, a fenced block a page |
 | OBSERVED.md | - | - | - | - | - | - | - | written by hand: what upstream does but never documents; not fetched or checked |
 
 ## Not fetched
 
 | URL | HTTP | Redirects to | Reason |
 | --- | --- | --- | --- |
+| https://www.nass.usda.gov/datasets/ | (not requested) | - | the Data Set Download, which the api page and param_define link: tab-delimited files of the Quick Stats data, no API documentation |
+| https://quickstats.nass.usda.gov/ | (not requested) | - | the Quick Stats search page, which the api page and param_define link: the web application over the same data, no API documentation |
+| https://www.usda.gov/wps/portal/usda/usdahome?navtype=FT&navid=PRIVACY_POLICY | (not requested) | - | the USDA Web Privacy Policy, which the NASS API Terms of Service on the api page link and whose relevant sections they take in: a policy, no API documentation |
+| http://www.nass.usda.gov/Surveys/Guide_to_NASS_Surveys/Prices/updates.pdf | (not requested) | - | the PDF in which NASS explains the end of its preliminary prices in January 2015, which the glossary cites under `DU`: a note on the data, no API documentation |
+| http://www.census.gov/geo/www/ansi/ | (not requested) | - | the Census Bureau's page on the ANSI codes, which the glossary cites under `ANSI`: another agency's page, no API documentation |
+| http://www.census.gov/eos/www/naics/ | (not requested) | - | the Census Bureau's page on the industry classification NAICS, which the glossary cites under `NAICS`: another agency's page, no API documentation |
+| http://water.usgs.gov/GIS/huc.html | (not requested) | - | the U.S. Geological Survey's page on the hydrologic unit codes, which the glossary cites under `Watershed`: another agency's page, no API documentation |
 
 Regenerate: `uv run scripts/refresh_upstream.py`
 
