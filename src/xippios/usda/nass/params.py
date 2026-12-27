@@ -240,6 +240,23 @@ def _check_takes_a_list(key: str, column: str, operator: str) -> None:
     )
 
 
+def _one_value(key: str, value: str | int | Sequence[str | int]) -> str | int:
+    """``value`` as given, or the refusal of a sequence that is no text.
+
+    Python counts ``bytes`` and a ``range`` among the sequences of integers, as the type of
+    ``Filters`` does, so ``b"ADAMS"`` is refused here rather than sent as the codes of its
+    letters. Several values are a list or a tuple, which ``validate_filters`` takes apart.
+    """
+    if isinstance(value, Sequence) and not isinstance(value, str):
+        raise InvalidRequestError(
+            f"{key}={value!r} is not a text or a whole number. Nothing was sent. Give a text "
+            "or a whole number, or for a column without an operator, year apart, a list of "
+            "them.",
+            source=SOURCE,
+        )
+    return value
+
+
 def _check_year(key: str, value: object) -> None:
     """Refuse a ``year``, bare or with a comparison, whose value is no whole year.
 
@@ -285,7 +302,8 @@ def validate_filters(
     given twice as alternatives ("A column given twice"); the recordings give
     ``state_alpha`` and ``commodity_desc`` two values each, so a list on another column or of
     more values rests on the same reading. A list under a key with an operator, one on
-    ``year`` and an empty one, which would send no filter on its column, are refused. Every
+    ``year`` and an empty one, which would send no filter on its column, are refused. A tuple
+    is taken as a list is, and another sequence, ``bytes`` or a ``range``, is refused. Every
     value is sent as given. The keys are checked first, then the columns, then the values,
     each in the caller's order.
 
@@ -304,9 +322,10 @@ def validate_filters(
             names the first problem (conventions §5); when the keys are known, for the first
             key on a column that an earlier key names, with what Quick Stats does with two
             bounds and, for ``year``, ``split_by_year``; when the columns are, for a list
-            that the key does not take or that holds no value, a ``year`` that is no whole
-            year, or a packaged parameter given an integer, since every packaged list holds
-            text: core's check names the text codes to pass.
+            that the key does not take or that holds no value, a value that is a sequence
+            other than a text, a ``year`` that is no whole year, or a packaged parameter given
+            an integer, since every packaged list holds text: core's check names the text
+            codes to pass.
         UnknownCode: When the keys and the columns are known, for the first value of a
             packaged parameter, alone or in a list, that its packaged list lacks, naming the
             list, its fetch date, that nothing was sent and the closest known values, or
@@ -317,13 +336,10 @@ def validate_filters(
     for key in filters:
         _check_key(key, known)
     _check_one_a_column(filters, split_by_year=split_by_year)
-    checked: dict[str, str | int | list[str | int]] = {
-        key: list(value) if isinstance(value, Sequence) and not isinstance(value, str) else value
-        for key, value in filters.items()
-    }
-    for key, value in checked.items():
+    checked: dict[str, str | int | list[str | int]] = {}
+    for key, value in filters.items():
         column, _, operator = key.partition("__")
-        if isinstance(value, list):
+        if isinstance(value, list | tuple):
             _check_takes_a_list(key, column, operator)
         if column == _YEAR and operator in _COMPARISONS:
             _check_year(key, value)
@@ -339,7 +355,11 @@ def validate_filters(
                 ),
                 reason=_REASON,
             )
-        elif value == []:
+        if not isinstance(value, list | tuple):
+            checked[key] = _one_value(key, value)
+        elif value:
+            checked[key] = [_one_value(key, one) for one in value]
+        else:  # an empty list for a packaged parameter met core's refusal above
             raise InvalidRequestError(
                 f"{key!r} is given an empty list, which names no value. Nothing was sent. Give "
                 f"one value or more, or leave {key!r} out to get every value of the column.",

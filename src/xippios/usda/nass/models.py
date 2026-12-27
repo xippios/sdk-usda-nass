@@ -89,7 +89,8 @@ A list holds several values of one column, ``{"state_alpha": ["VA", "IA"]}``, an
 the parameter given once for each. Recordings of two values show Quick Stats reading them as
 alternatives for ``state_alpha`` and for ``commodity_desc``, and a list on another column or of
 more values rests on the same reading (``docs/upstream/OBSERVED.md``, "A column given twice").
-The tasks take a list for a column without an operator, ``year`` apart.
+The tasks take a list for a column without an operator, ``year`` apart, a tuple as a list, and
+no other sequence.
 """
 
 
