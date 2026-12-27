@@ -22,6 +22,7 @@ from io import BytesIO
 from itertools import pairwise
 from pathlib import Path
 from types import ModuleType
+from urllib.parse import urldefrag, urljoin
 
 import httpx
 import pytest
@@ -100,23 +101,32 @@ def test_the_snapshot_names_the_seven_pages_it_cites_and_does_not_request() -> N
     assert all(page.reason for page in declared)
 
 
-CITED = re.compile(r"https?://[^\s)]+")
-"""A URL in a kept page, the target of a Markdown link or text as printed; the full stop that
-ends the sentence around it is no part of it."""
+LINKED = re.compile(r"\]\(([^)\s]+)")
+"""The target of a Markdown link in a kept page, relative or absolute."""
+PRINTED = re.compile(r"https?://[^\s)]+")
+"""A URL in a kept page as printed; the full stop that ends its sentence is no part of it."""
+
+
+def cited_pages(url: str, text: str) -> set[str]:
+    """The pages that ``text``, the kept page of ``url``, cites: each link's target, read
+    against ``url`` with its anchor dropped, and each URL printed as text. The api page's
+    example calls are no pages: each prints the words ``api key`` where a caller's key goes,
+    ``?key=api key&...``."""
+    printed = (found.rstrip(".") for found in PRINTED.findall(text))
+    targets = {urldefrag(urljoin(url, found)).url for found in (*LINKED.findall(text), *printed)}
+    return {target for target in targets if "?key=api" not in target}
 
 
 def test_every_page_that_a_kept_page_cites_is_requested_or_named() -> None:
-    """Each URL that the three kept files hold is a page that a run requests or one that the
-    declaration names, and the declaration names none that they do not cite, so that a
-    refresh which brings a new link, or loses one, fails here until the declaration follows.
-    The api page's example calls, ``{API}/api_GET/?key=api key&...`` and the like, are no
-    pages: each prints the words ``api key`` where a caller's key goes."""
+    """Each page that the three kept files cite, by a link, a relative one among them, or by
+    a URL printed as text, is one that a run requests or one that the declaration names, and
+    the declaration names none that they do not cite. So a refresh which brings a new link,
+    or loses one, fails here until the declaration follows."""
     snapshot = script.SNAPSHOT
     cited = {
-        url.rstrip(".")
+        target
         for page in snapshot.pages
-        for url in CITED.findall((snapshot.out / page.file).read_text(encoding="utf-8"))
-        if not url.startswith(f"{API}/")
+        for target in cited_pages(page.url, (snapshot.out / page.file).read_text(encoding="utf-8"))
     }
     requested = {page.url for page in snapshot.pages}
     assert cited - requested == {page.url for page in snapshot.not_fetched}
