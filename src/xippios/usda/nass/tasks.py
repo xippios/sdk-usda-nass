@@ -180,7 +180,7 @@ not published counts 0 as a year without records does (conventions §4;
 https://github.com/xippios/sdk-usda-esr/issues/88)."""
 
 
-def _one_year_note(year: str | int) -> str:
+def _one_year_note(year: object) -> str:
     """The note of an answer of one ``year`` that Quick Stats counted no record for."""
     return f"Quick Stats counted no record for year {year}, {_NOT_YET_PUBLISHED}."
 
@@ -268,7 +268,11 @@ async def count_data_async(filters: Filters) -> Result[int]:
             ``year`` (``2012``), ``freq_desc`` (``"ANNUAL"``). Operators are suffixes:
             ``__LE``, ``__LT``, ``__GT``, ``__GE``, ``__LIKE``, ``__NOT_LIKE``, ``__NE``,
             so ``{"commodity_desc": "CORN", "year__GE": 2012, "state_alpha": "VA"}``
-            counts corn records for Virginia from 2012 on. One column takes one filter:
+            counts corn records for Virginia from 2012 on. A column without an operator,
+            ``year`` apart, takes a list of values too, ``{"state_alpha": ["VA", "IA"]}``
+            for the records of either, and each is checked as a single value is. A list
+            under a key with an operator or on ``year``, and an empty list, raise
+            ``InvalidRequestError`` before anything is sent. One column takes one filter:
             two, such as ``year__GE`` with ``year__LE``, raise ``InvalidRequestError``
             before anything is sent; ``get_data`` with ``split_by_year`` fetches a range of
             years year by year, or count each year with ``year`` alone. Quick Stats keeps
@@ -294,12 +298,12 @@ def _is_year(key: str) -> bool:
     return key.partition("__")[0] == "year"
 
 
-def _year(filters: Mapping[str, str | int], key: str) -> int:
+def _year(filters: Filters, key: str) -> int:
     """The year of ``year``, ``year__GE`` or ``year__LE``, a whole year by ``validate_filters``."""
-    return int(filters[key])
+    return int(str(filters[key]))
 
 
-def _years(filters: Mapping[str, str | int]) -> range:
+def _years(filters: Filters) -> range:
     """The years ``split_by_year`` queries one by one, read from the year filters.
 
     Each is a whole year, which ``validate_filters`` checked before.
@@ -371,7 +375,7 @@ def _refuse_after_the_count(years: range) -> None:
 
 
 async def _split_by_year(
-    filters: dict[str, str | int],
+    filters: Filters,
     years: range,
     request: dict[str, Any],
     *,
@@ -421,7 +425,7 @@ async def _split_by_year(
     rest = {key: value for key, value in filters.items() if not _is_year(key)}
     answered = list(retrieved)
 
-    def chunk(year: int) -> dict[str, str | int]:
+    def chunk(year: int) -> Filters:
         return {**rest, "year": year}
 
     async def count(year: int) -> int:
@@ -473,9 +477,10 @@ async def get_data_async(
             when none is close, and an integer for one raises ``InvalidRequestError``,
             since its list holds text; the value of a packaged parameter given with an
             operator, ``commodity_desc__LIKE`` say, is not checked against its list, the
-            way to a value newer than the list. A query that
-            stays well under the limit names the commodity, the statistic, the level and
-            the time, e.g.
+            way to a value newer than the list. A column without an operator, ``year``
+            apart, takes a list of values too, ``{"state_alpha": ["VA", "IA"]}`` for the
+            records of either. A query that stays well under the limit names the commodity,
+            the statistic, the level and the time, e.g.
             ``{"commodity_desc": "CORN", "statisticcat_desc": "AREA PLANTED",
             "agg_level_desc": "STATE", "state_alpha": "VA", "year": 2012}``. Two filters on
             one column raise ``InvalidRequestError`` before anything is sent, as for
@@ -611,7 +616,9 @@ async def list_param_values_async(
             of cattle, or ``{"state_alpha": "TX"}`` with ``"county_name"`` for the counties
             of Texas. The answer lists the values that Quick Stats gives beside them, the
             empty list where no record matches, and ``meta.request`` holds them beside
-            ``param``. ``None``, the default, or an empty mapping lists every value.
+            ``param``. A column takes a list of values as for ``count_data``,
+            ``{"state_alpha": ["VA", "IA"]}``, though no recording shows what Quick Stats
+            lists beside one. ``None``, the default, or an empty mapping lists every value.
     """
     check_column(param)
     if filters:

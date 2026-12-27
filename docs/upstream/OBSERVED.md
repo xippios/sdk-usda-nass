@@ -160,8 +160,13 @@ alone. Virginia's records of 2012 at the state level count 1,972 with `commodity
 of that of the other order, carries `x-cache: Hit`, where the other six of the run carry
 `Miss`. The reading is that the proxy in front takes the two orders for one query and answered
 from its cache, so Quick Stats itself is not shown to have read this order. `commodity_desc` was
-given in one order. No third column was given twice, no column three times, and neither `year`
-nor a key with an operator was.
+given in one order. No third column was given twice, no column three times or with the same
+value twice, and neither `year` nor a key with an operator was. `get_param_values` got no
+column twice.
+
+On this reading `filters` takes a list of values for every column but `year`, and for none
+under a key with an operator. On a third column, for more than two values and beside the
+`param` of `get_param_values` the list stands on the reading alone.
 
 Probe: 2026-12-27, `get_counts` and `api_GET`; samples
 `tests/fixtures/get_counts/corn_price_received_VA_2023.json`,

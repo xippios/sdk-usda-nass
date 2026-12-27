@@ -19,7 +19,7 @@ that a filter takes beside it, ``column_label``; the response shapes are in
 """
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated
@@ -76,7 +76,7 @@ of a figure. ``DU`` stands among the codes, since the glossary lists it so, thou
 words speak of preliminary prices.
 """
 
-Filters = Mapping[str, str | int]
+Filters = Mapping[str, str | int | Sequence[str | int]]
 """Quick Stats query parameters, as upstream names them.
 
 Keys are the column names that ``list_columns`` answers (``commodity_desc``,
@@ -84,6 +84,11 @@ Keys are the column names that ``list_columns`` answers (``commodity_desc``,
 ``__GT``, ``__GE``, ``__LIKE``, ``__NOT_LIKE``, ``__NE``. Example:
 ``{"commodity_desc": "CORN", "year__GE": 2012, "state_alpha": "VA"}``. Upstream ignores
 unknown column names rather than rejecting them; the tasks validate keys first.
+
+A list holds several values of one column, ``{"state_alpha": ["VA", "IA"]}``, and is sent as
+the parameter given once for each, which Quick Stats reads as alternatives
+(``docs/upstream/OBSERVED.md``, "A column given twice"). The tasks take one for a column
+without an operator, ``year`` apart.
 """
 
 
