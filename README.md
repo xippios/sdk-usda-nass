@@ -16,8 +16,9 @@ release. A filter is any column of the column definitions, with any of the docum
 operators. A documented choice that a caller cannot make stands here with its public issue:
 
 - `format` and `callback` of `api_GET`: the documentation offers CSV and XML beside JSON, and
-  JSONP by a callback, and the package asks for JSON
-  (https://github.com/xippios/sdk-usda-nass/issues/65).
+  JSONP by a callback, and the package asks for JSON. The other formats are not offered, since
+  they carry the records of the JSON answer, which the package reads already: the maintainer's
+  decision of 2026-12-26 (https://github.com/xippios/sdk-usda-nass/issues/142).
 - The Data Set Download files, which the documentation names as the way past 50,000 records
   beside narrower filters: the package reads no file, and refuses a query over the limit
   with the filters that narrow it and the split by year that serves a range
