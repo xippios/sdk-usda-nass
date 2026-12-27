@@ -2312,8 +2312,9 @@ async def test_upstream_counts_year_le_sent_before_year_ge_as_year_ge_alone(
     replay_fixture: ReplayFixture,
 ) -> None:
     """Characterisation at layer 1, recorded 2026-10-28: with ``year__LE=2024`` sent
-    before ``year__GE=2023``, Quick Stats still counts Iowa as ``year__GE=2023`` alone,
-    31,461, so the order of the two bounds in the query does not change the count."""
+    before ``year__GE=2023``, a caller gets the count of ``year__GE=2023`` alone for Iowa,
+    31,461, as in the other order. The proxy in front marked this answer as one from its
+    cache, so it does not show that Quick Stats read that order."""
     ranged = replay_fixture("get_counts", "IA_2023_2024_le_first", match_params=["year__LE"])
     replay_fixture("get_counts", "IA_since_2023", match_params=["year__GE"])
     filters: dict[str, str | int] = {"state_alpha": "IA", "year__LE": 2024, "year__GE": 2023}

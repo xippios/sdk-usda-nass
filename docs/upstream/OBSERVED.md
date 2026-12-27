@@ -77,16 +77,20 @@ Probe: 2026-12-03, `get_counts` and `api_GET`; samples
 ### One bound on year a query
 
 Quick Stats keeps one bound on `year` in a query. Iowa with `year__GE=2023` and
-`year__LE=2024` counts 31,461, in either order of the two, and so does `year__GE=2023`
-alone, where 2023 counts 8,635 and 2024 counts 12,799. Iowa with `year__GE=2023` and
-`year__LT=2025` counts 1,425,389, far more than `year__GE=2023` alone: the lower bound is
-dropped.
+`year__LE=2024` counts 31,461, and so does `year__GE=2023` alone, where 2023 counts 8,635 and
+2024 counts 12,799. Iowa with `year__GE=2023` and `year__LT=2025` counts 1,425,389, far more
+than `year__GE=2023` alone: the lower bound is dropped.
+
+With `year__LE=2024` before `year__GE=2023` Iowa counts 31,461 as well, but that answer carries
+`x-cache: Hit`, where the answer to the other order carries `Miss`. By the reading of "A column
+given twice" it came from the cache of the proxy in front, so Quick Stats itself is not shown to
+have read this order.
 
 `api_GET` reads the pair as `get_counts` does. Iowa's corn prices with `year__GE=2023` and
 `year__LE=2023` are 49 records, of the years 2023 to 2026, the current one, where `year=2023`
 answers 13: the upper bound is not read. `api_GET` got the pair in this order alone and no
-`year__LT`, and the count of the same filters was not sent, so the other order and the lower
-bound dropped beside `year__LT` are shown for the count alone.
+`year__LT`, and the count of the same filters was not sent, so the lower bound dropped beside
+`year__LT` is shown for the count alone, and the other order by the cached count alone.
 
 Probe: 2026-10-28, `get_counts`; samples `tests/fixtures/get_counts/IA_2023_2024.json`,
 `tests/fixtures/get_counts/IA_2023_2024_le_first.json`,
