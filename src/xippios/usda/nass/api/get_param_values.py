@@ -3,8 +3,8 @@
 Reference: ``docs/upstream/api.md``, resource 2, which documents ``param`` alone. Beside it
 the recorded filters, each a column without an operator, narrow the list to the values of
 the records that match them, the empty list where none does (``docs/upstream/OBSERVED.md``,
-"Filters narrow a list of values"); a filter with an operator was not recorded and is sent
-as given. The payload is keyed by the parameter name:
+"Filters narrow a list of values"); neither a filter with an operator nor a list of values
+was recorded, and each is sent as given. The payload is keyed by the parameter name:
 ``{"sector_desc": ["ANIMALS & PRODUCTS", "CROPS", ...]}``. An unknown parameter
 (HTTP 400 ``{"<param>": ["no value"]}``) is mapped in ``_client.classify``. The client
 keeps an answer for a day (``_client.config.cache``), so the wrapper reads through
@@ -27,8 +27,8 @@ async def get_param_values(param: str, filters: Filters | None = None) -> Answer
     Args:
         param: A column's name, as ``list_columns`` answers it, e.g. ``"sector_desc"``.
         filters: Column names, optionally suffixed with an operator, mapped to values, sent
-            after ``param``, e.g. ``{"commodity_desc": "CATTLE"}``; ``None`` sends ``param``
-            alone.
+            after ``param``, e.g. ``{"commodity_desc": "CATTLE"}``, a list as the parameter
+            given once for each value; ``None`` sends ``param`` alone.
 
     Returns:
         The values, in upstream order, e.g. ``["ANIMALS & PRODUCTS", "CROPS"]``, the empty

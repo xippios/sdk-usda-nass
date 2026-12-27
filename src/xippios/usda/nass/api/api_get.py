@@ -21,6 +21,7 @@ async def api_get(filters: Filters) -> Answer[ApiGetResponse]:
     Args:
         filters: Column names, optionally suffixed with an operator, mapped to values,
             e.g. ``{"commodity_desc": "CORN", "year": 2012, "state_alpha": "VA"}``.
+            A list, ``["VA", "IA"]``, is sent as the parameter given once for each value.
             ``format`` is always JSON.
 
     Returns:

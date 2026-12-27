@@ -160,8 +160,16 @@ alone. Virginia's records of 2012 at the state level count 1,972 with `commodity
 of that of the other order, carries `x-cache: Hit`, where the other six of the run carry
 `Miss`. The reading is that the proxy in front takes the two orders for one query and answered
 from its cache, so Quick Stats itself is not shown to have read this order. `commodity_desc` was
-given in one order. No third column was given twice, no column three times, and neither `year`
-nor a key with an operator was.
+recorded in one order, corn first. In the other order, soybeans first, the area planted in Iowa
+in 2012 counted 21, the sum of 7 for soybeans and 14 for corn. The three answers carried
+`x-cache: Miss`, so Quick Stats itself read that order, and none was kept.
+
+No third column was given twice, no column three times or with the same value twice, and neither
+`year` nor a key with an operator was. `get_param_values` got no column twice.
+
+On this reading `filters` takes a list of values for every column but `year`, and for none
+under a key with an operator. On a third column, for more than two values and beside the
+`param` of `get_param_values` the list stands on the reading alone.
 
 Probe: 2026-12-27, `get_counts` and `api_GET`; samples
 `tests/fixtures/get_counts/corn_price_received_VA_2023.json`,
@@ -172,7 +180,10 @@ Probe: 2026-12-27, `get_counts` and `api_GET`; samples
 `tests/fixtures/get_counts/corn_VA_2012_state.json` and
 `tests/fixtures/get_counts/soybeans_VA_2012_state.json`, and of Iowa alone
 `tests/fixtures/get_counts/corn_price_received_IA_2023.json`, recorded 2026-10-28, and
-`tests/fixtures/api_get/corn_price_received_IA_2023.json`, recorded 2026-10-22.
+`tests/fixtures/api_get/corn_price_received_IA_2023.json`, recorded 2026-10-22. The live test of
+2026-12-27 kept no answer of its three requests,
+`GET /api/get_counts/?commodity_desc=SOYBEANS&commodity_desc=CORN&year=2012&state_alpha=IA&statisticcat_desc=AREA+PLANTED&agg_level_desc=STATE`
+and the same with each commodity alone.
 
 ### No corn yield of a county outside the domain TOTAL
 

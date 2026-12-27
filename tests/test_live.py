@@ -4,14 +4,15 @@ packaged lists.
 Skipped unless XIPPIOS_LIVE_TESTS=1 (conventions §10); ``/add-endpoint`` adds the smoke
 tests. Core's ``test_packaged_list_is_current`` runs once for each entry of ``LIVE_LISTS``,
 the ten packaged parameter lists, by the star import below (sdk-core ADR-0055). The run
-sends 22 requests: one for each of the ten lists, the count of ``count_data``, the count and
+sends 25 requests: one for each of the ten lists, the count of ``count_data``, the count and
 the data of ``get_data``, the counties of Texas of ``list_param_values``, the two counts and
 the two fetches of a split over two years, the two counts of one bound on ``year`` through
-the wrapper, the count and the data of a ``load_time__GE`` query, and none for
-``list_columns``, which answers from the package. Each test's docstring counts its own, and
-no two tests send the same query, which the client would answer from its cache. They stand
-in the line that core's plugin prints at its end, ``requests sent by the live run``, with
-each host and its count (https://github.com/xippios/sdk-usda-nass/issues/51).
+the wrapper, the count and the data of a ``load_time__GE`` query, the count of a list of two
+values and of each of them, and none for ``list_columns``, which answers from the package.
+Each test's docstring counts its own, and no two tests send the same query, which the client
+would answer from its cache. They stand in the line that core's plugin prints at its end,
+``requests sent by the live run``, with each host and its count
+(https://github.com/xippios/sdk-usda-nass/issues/51).
 """
 
 from datetime import datetime
@@ -138,3 +139,19 @@ async def test_get_data_by_load_time_live() -> None:
     assert loads
     assert all(load >= bound for load in loads)
     assert result.meta.total == len(loads)
+
+
+async def test_a_list_of_values_counts_the_sum_of_its_values_live() -> None:
+    """The area planted to soybeans and to corn in Iowa in 2012: the list of the two counts the
+    sum of their single counts, 3 requests. No page of Quick Stats documents that a parameter
+    given twice is read as alternatives (``docs/upstream/OBSERVED.md``, "A column given
+    twice"), and ``filters`` takes a list of values on the recordings alone, so a count that
+    is not the sum says that Quick Stats reads it otherwise now, and the list is to be looked
+    at again. Soybeans stand first, the order of ``commodity_desc`` that no recording holds."""
+    area = {**SMALL, "state_alpha": "IA"}
+    both = await tasks.count_data_async({**area, "commodity_desc": ["SOYBEANS", "CORN"]})
+    soybeans = await tasks.count_data_async({**area, "commodity_desc": "SOYBEANS"})
+    corn = await tasks.count_data_async({**area, "commodity_desc": "CORN"})
+    counted, singles = both.data, (soybeans.data, corn.data)
+    assert min(singles) > 0
+    assert counted == sum(singles)

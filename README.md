@@ -146,6 +146,15 @@ HTTP 500 and the page of an outage (`docs/upstream/OBSERVED.md`, "A malformed ye
 `InvalidRequestError` before a call. A key with `__` and no operator after it is
 refused as an unknown operator is.
 
+A column without an operator, `year` apart, takes a list of values too,
+`{"state_alpha": ["VA", "IA"]}` for the records of either. Quick Stats does not document
+this: recordings of two values show it for `state_alpha` and for `commodity_desc`, and a list
+on another column or of more values rests on the same reading (`docs/upstream/OBSERVED.md`, "A
+column given twice"). Each value is checked as a single one is and sent as given, the
+parameter once for each. A list on `year` or under a key with an operator, and an empty list,
+are refused with `InvalidRequestError` before a call: for several years, make one call for
+each or fetch a range with `split_by_year`.
+
 ## MCP
 
 ```json

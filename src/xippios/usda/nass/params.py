@@ -13,7 +13,7 @@ provenance.
 """
 
 import functools
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 from xippios.core import InvalidRequestError, PackagedCodes, PackagedList, closest
 
@@ -161,6 +161,15 @@ _A_RANGE_OF_YEARS = (
     "usda_nass_get_data), or make one call for each year with year alone."
 )
 
+_SEVERAL_YEARS = (
+    "Make one call for each year whose records you want, with year alone, or for a range "
+    "of years give get_data year__GE, year__LE and split_by_year=True (over MCP, the tool "
+    "usda_nass_get_data)."
+)
+"""What the refusal of a list on ``year`` names in its place: the years wanted, since a list
+under ``year__NE`` names the others, and the split's own filters, since the call it refuses
+may ask for the split already."""
+
 
 def _check_key(key: str, known: Mapping[str, str]) -> None:
     """Refuse a key whose column the table lacks, or whose ``__`` no known operator follows."""
@@ -205,6 +214,49 @@ def _check_one_a_column(filters: Filters, *, split_by_year: bool) -> None:
         )
 
 
+def _check_takes_a_list(key: str, column: str, operator: str) -> None:
+    """Refuse a list of values under ``key`` where it is no bare column, or is ``year``.
+
+    Quick Stats takes the values of a column given twice as alternatives
+    (``docs/upstream/OBSERVED.md``, "A column given twice"). Neither ``year`` nor a key with
+    an operator was sent so, and Quick Stats keeps one of two bounds on ``year`` ("One bound
+    on year a query"), so what it would make of such a list is not known. The advice names
+    the values wanted, which holds under every operator: the list of ``state_alpha__NE``,
+    given to ``state_alpha``, would ask for the very states it leaves out.
+    """
+    if column == _YEAR:
+        takes, advice = "a filter on 'year'", _SEVERAL_YEARS
+    elif operator:
+        takes = "a key with an operator"
+        advice = (
+            f"Give one value, or give {column!r} without an operator the list of the values "
+            "whose records you want."
+        )
+    else:
+        return
+    raise InvalidRequestError(
+        f"{key!r} is given a list, and {takes} takes one value. Nothing was sent. {advice}",
+        source=SOURCE,
+    )
+
+
+def _one_value(key: str, value: str | int | Sequence[str | int]) -> str | int:
+    """``value`` as given, or the refusal of a sequence that is no text.
+
+    Python counts ``bytes`` and a ``range`` among the sequences of integers, as the type of
+    ``Filters`` does, so ``b"ADAMS"`` is refused here rather than sent as the codes of its
+    letters. Several values are a list or a tuple, which ``validate_filters`` takes apart.
+    """
+    if isinstance(value, Sequence) and not isinstance(value, str):
+        raise InvalidRequestError(
+            f"{key}={value!r} is not a text or a whole number. Nothing was sent. Give a text "
+            "or a whole number, or for a column without an operator, year apart, a list of "
+            "them.",
+            source=SOURCE,
+        )
+    return value
+
+
 def _check_year(key: str, value: object) -> None:
     """Refuse a ``year``, bare or with a comparison, whose value is no whole year.
 
@@ -223,7 +275,9 @@ def _check_year(key: str, value: object) -> None:
         )
 
 
-def validate_filters(filters: Filters, *, split_by_year: bool = False) -> dict[str, str | int]:
+def validate_filters(
+    filters: Filters, *, split_by_year: bool = False
+) -> dict[str, str | int | list[str | int]]:
     """Check the filters against the packaged column table and lists before calling upstream.
 
     Quick Stats ignores unknown column names, so a misspelt key would silently query the
@@ -243,9 +297,15 @@ def validate_filters(filters: Filters, *, split_by_year: bool = False) -> dict[s
     its packaged list, compared without regard to case as Quick Stats compares it, and the
     value of ``year``, bare or with a comparison, must be a whole year; a key with another
     operator is checked as a key only, which is the way to a value newer than its packaged
-    list, ``commodity_desc__LIKE`` for a new commodity say. Every value is sent as given.
-    The keys are checked first, then the columns, then the values, each in the caller's
-    order.
+    list, ``commodity_desc__LIKE`` for a new commodity say. A bare key but ``year`` takes a
+    list of values, each checked as a single one is, since Quick Stats reads a parameter
+    given twice as alternatives ("A column given twice"); the recordings give
+    ``state_alpha`` and ``commodity_desc`` two values each, so a list on another column or of
+    more values rests on the same reading. A list under a key with an operator, one on
+    ``year`` and an empty one, which would send no filter on its column, are refused. A tuple
+    is taken as a list is, and another sequence, ``bytes`` or a ``range``, is refused. Every
+    value is sent as given. The keys are checked first, then the columns, then the values,
+    each in the caller's order.
 
     Args:
         filters: The query parameters as the caller gave them.
@@ -253,7 +313,7 @@ def validate_filters(filters: Filters, *, split_by_year: bool = False) -> dict[s
             takes ``year__GE`` with ``year__LE`` and refuses the other pairs itself.
 
     Returns:
-        The filters as a plain dict, unchanged.
+        The filters as a plain dict, each value unchanged and several values a list.
 
     Raises:
         InvalidRequestError: Naming the first key, in the caller's order, whose column is
@@ -261,21 +321,26 @@ def validate_filters(filters: Filters, *, split_by_year: bool = False) -> dict[s
             after ``__``, with the operators to use, then that nothing was sent: one refusal
             names the first problem (conventions §5); when the keys are known, for the first
             key on a column that an earlier key names, with what Quick Stats does with two
-            bounds and, for ``year``, ``split_by_year``; when the columns are, for a ``year``
-            that is no whole year, or a packaged parameter given an integer, since every
-            packaged list holds text: core's check names the text codes to pass.
-        UnknownCode: When the keys and the columns are known, for the first packaged
-            parameter whose value its packaged list lacks, naming the list, its fetch date,
-            that nothing was sent and the closest known values, or pointing at
-            ``list_param_values`` (the MCP tool ``usda_nass_list_param_values``) when none
-            is close.
+            bounds and, for ``year``, ``split_by_year``; when the columns are, for a list
+            that the key does not take or that holds no value, a value that is a sequence
+            other than a text, a ``year`` that is no whole year, or a packaged parameter given
+            an integer, since every packaged list holds text: core's check names the text
+            codes to pass.
+        UnknownCode: When the keys and the columns are known, for the first value of a
+            packaged parameter, alone or in a list, that its packaged list lacks, naming the
+            list, its fetch date, that nothing was sent and the closest known values, or
+            pointing at ``list_param_values`` (the MCP tool ``usda_nass_list_param_values``)
+            when none is close.
     """
     known = _column_names()
     for key in filters:
         _check_key(key, known)
     _check_one_a_column(filters, split_by_year=split_by_year)
+    checked: dict[str, str | int | list[str | int]] = {}
     for key, value in filters.items():
         column, _, operator = key.partition("__")
+        if isinstance(value, list | tuple):
+            _check_takes_a_list(key, column, operator)
         if column == _YEAR and operator in _COMPARISONS:
             _check_year(key, value)
         elif key in PACKAGED_PARAMS:
@@ -290,4 +355,14 @@ def validate_filters(filters: Filters, *, split_by_year: bool = False) -> dict[s
                 ),
                 reason=_REASON,
             )
-    return dict(filters)
+        if not isinstance(value, list | tuple):
+            checked[key] = _one_value(key, value)
+        elif value:
+            checked[key] = [_one_value(key, one) for one in value]
+        else:  # an empty list for a packaged parameter met core's refusal above
+            raise InvalidRequestError(
+                f"{key!r} is given an empty list, which names no value. Nothing was sent. Give "
+                f"one value or more, or leave {key!r} out to get every value of the column.",
+                source=SOURCE,
+            )
+    return checked

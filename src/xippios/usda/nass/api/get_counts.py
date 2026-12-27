@@ -19,6 +19,7 @@ async def get_counts(filters: Filters) -> Answer[GetCountsResponse]:
     Args:
         filters: Column names, optionally suffixed with an operator, mapped to values,
             e.g. ``{"commodity_desc": "CORN", "year__GE": 2012, "state_alpha": "VA"}``.
+            A list, ``["VA", "IA"]``, is sent as the parameter given once for each value.
 
     Returns:
         The parsed count with ``retrieved_at``, timezone-aware UTC, the time it arrived;
