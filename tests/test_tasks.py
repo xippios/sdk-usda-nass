@@ -8,6 +8,7 @@ import ast
 import json
 import re
 import sys
+from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -1583,11 +1584,11 @@ def test_no_text_gives_the_two_recorded_columns_as_the_reason_for_every_pair() -
     """A sentence of the package that says that Quick Stats keeps one of two bounds, on
     ``year`` and on ``week_ending``, beside the rule of one filter a column, says that the
     rule is the package's own for every other pair, and no sentence says that no other pair
-    was sent, since ``state_alpha`` was sent twice under one key ("A column given twice";
-    https://github.com/xippios/sdk-usda-nass/pull/137, findings 1 and 2). The README,
-    ``CLAUDE.md``, ``docs/``, the fragments and the modules' texts are read, a module's
-    string constants, the refusals' texts and the docstrings that the tools give among them,
-    a sentence at a full stop before a capital."""
+    was sent, since ``state_alpha`` and ``commodity_desc`` were each sent twice under one key
+    ("A column given twice"; https://github.com/xippios/sdk-usda-nass/pull/137, findings 1
+    and 2). The README, ``CLAUDE.md``, ``docs/``, the fragments and the modules' texts are
+    read, a module's string constants, the refusals' texts and the docstrings that the tools
+    give among them, a sentence at a full stop before a capital."""
     root = Path(__file__).resolve().parents[1]
     documents = [
         root / "README.md",
@@ -2653,8 +2654,9 @@ async def test_a_cut_answer_of_get_data_names_the_filters_that_narrow_it(
     assert "offset" not in payload["note"]
 
 
-# --- what Quick Stats does with filters, each behavior from its recording of 2026-12-03, with
-# a note in docs/upstream/OBSERVED.md (https://github.com/xippios/sdk-usda-nass/issues/52) ---
+# --- what Quick Stats does with filters, each behavior from its recordings of 2026-12-03 or
+# 2026-12-27, with a note in docs/upstream/OBSERVED.md
+# (https://github.com/xippios/sdk-usda-nass/issues/52) ---
 
 
 WEEKS_FILTERS: dict[str, str | int] = {  # those of api_get/corn_progress_planted_IA_2024
@@ -2705,35 +2707,102 @@ async def test_upstream_holds_the_lower_of_two_bounds_on_week_ending_alone(
     assert answered == since
 
 
+PRICES_2023: dict[str, str | int] = {  # those of get_counts/corn_price_received_VA_2023, no state
+    "commodity_desc": "CORN",
+    "statisticcat_desc": "PRICE RECEIVED",
+    "domain_desc": "TOTAL",
+    "agg_level_desc": "STATE",
+    "year": 2023,
+}
+VIRGINIA_2012: dict[str, str | int] = {  # those of get_counts/corn_VA_2012_state, no commodity
+    "agg_level_desc": "STATE",
+    "state_alpha": "VA",
+    "year": 2012,
+}
+VA_PRICES, IA_PRICES = "corn_price_received_VA_2023", "corn_price_received_IA_2023"
+CORN_VA, SOYBEANS_VA = "corn_VA_2012_state", "soybeans_VA_2012_state"
+
+
 @pytest.mark.anyio
-async def test_upstream_counts_a_column_given_twice_otherwise_than_its_second_value(
-    replay_fixture: ReplayFixture, fixtures_dir: Path
+@pytest.mark.parametrize(
+    ("filters", "column", "singles", "counts", "given_twice"),
+    [
+        (
+            PRICES_2023,
+            "state_alpha",
+            {"VA": VA_PRICES, "IA": IA_PRICES},
+            [1, 13],
+            "corn_price_received_VA_IA_2023",
+        ),
+        (
+            PRICES_2023,
+            "state_alpha",
+            {"IA": IA_PRICES, "VA": VA_PRICES},
+            [13, 1],
+            "corn_price_received_IA_VA_2023",
+        ),
+        (
+            VIRGINIA_2012,
+            "commodity_desc",
+            {"CORN": CORN_VA, "SOYBEANS": SOYBEANS_VA},
+            [1972, 1558],
+            "corn_soybeans_VA_2012_state",
+        ),
+    ],
+    ids=["VA-IA", "IA-VA", "CORN-SOYBEANS"],
+)
+async def test_upstream_counts_a_column_given_twice_as_the_sum_of_its_values(
+    replay_fixture: ReplayFixture,
+    filters: dict[str, str | int],
+    column: str,
+    singles: dict[str, str],
+    counts: list[int],
+    given_twice: str,
 ) -> None:
-    """Characterisation at layer 1: ``state_alpha=VA&state_alpha=IA`` counts 14 corn prices of
-    2023, where Iowa alone counted 13, and the data of the same day still holds Iowa's 13 of
-    2023. The reading is that the two states are alternatives, with one record for Virginia,
-    whose count alone was not sent, so 14 also fits a query that keeps ``VA`` and drops
-    ``IA``. ``Filters`` holds one value a key, so the query goes to the client as the wrapper
-    hands it on."""
-    both = replay_fixture(
-        "get_counts", "corn_price_received_VA_and_IA_2023", match_params=["state_alpha"]
-    )
-    replay_fixture("get_counts", "corn_price_received_IA_2023", match_params=["state_alpha"])
-    prices = {name: PRICES_FILTERS[name] for name in PRICES_FILTERS if "__" not in name}
-    iowa = (await api.get_counts({**prices, "year": 2023})).payload.count
+    """Characterisation at layer 1: a column given twice counts the records of the one value
+    and of the other, as alternatives, for ``state_alpha`` and for ``commodity_desc``
+    (https://github.com/xippios/sdk-usda-nass/issues/119). Iowa before Virginia counts as
+    Virginia before Iowa, an answer that the proxy in front marked as one from its cache, so
+    it shows what a caller gets and not that Quick Stats read that order. ``Filters`` holds
+    one value a key, so the query with two goes to the client as the wrapper hands it on, and
+    each order is a case of its own, since core's cache sorts the parameters and would answer
+    the second from the first."""
+    alone = []
+    for value, case in singles.items():
+        replay_fixture("get_counts", case, match_params=[column])
+        alone.append((await api.get_counts({**filters, column: value})).payload.count)
+    route = replay_fixture("get_counts", given_twice, match_params=[column])
     answer = await client.get_answer(
         "/get_counts/",
-        params={**prices, "state_alpha": ["VA", "IA"], "year": 2023},
+        params={**filters, column: list(singles)},
         parse=GetCountsResponse,
         endpoint="get_counts",
     )
-    assert "&state_alpha=VA&state_alpha=IA&" in sent_urls(both)[0]
-    assert (answer.payload.count, iowa) == (14, 13)
-    fixture = load_fixture(
-        fixtures_dir / "api_get" / "corn_price_received_IA_year_ge_2023_le_2023.json"
+    repeated = "&".join(f"{column}={value}" for value in singles)
+    assert f"&{repeated}&" in sent_urls(route)[0]
+    assert alone == counts
+    assert answer.payload.count == sum(counts)
+
+
+@pytest.mark.anyio
+async def test_upstream_answers_the_records_of_both_values_of_a_column_given_twice(
+    replay_fixture: ReplayFixture, fixtures_dir: Path
+) -> None:
+    """Characterisation at layer 1: ``api_GET`` reads a column given twice as ``get_counts``
+    does. The corn prices of 2023 with Virginia and Iowa are 14 records, as many as the pair
+    counts: Virginia's one and Iowa's 13 as they were answered for Iowa alone."""
+    route = replay_fixture("api_get", "corn_price_received_VA_IA_2023")
+    answer = await client.get_answer(
+        "/api_GET/",
+        params={**PRICES_2023, "state_alpha": ["VA", "IA"], "format": "JSON"},
+        parse=ApiGetResponse,
+        endpoint="api_GET",
     )
-    same_day = ApiGetResponse.model_validate_json(fixture.response.content).data
-    assert len([record for record in same_day if record.year == 2023]) == iowa
+    records = answer.payload.data
+    assert "&state_alpha=VA&state_alpha=IA&" in sent_urls(route)[0]
+    assert Counter(record.state_alpha for record in records) == {"VA": 1, "IA": 13}
+    iowa = [record for record in records if record.state_alpha == "IA"]
+    assert iowa == recorded_chunk(fixtures_dir, "corn_price_received_IA_2023")
 
 
 @pytest.mark.anyio
@@ -3060,8 +3129,9 @@ ONE_OF_TWO = (
 """Why two filters on one column are refused: what the recordings show of ``year`` and of
 ``week_ending`` (``docs/upstream/OBSERVED.md``, "One bound on year a query" and "Two bounds
 on week_ending"), and on every other column the package's rule alone, since no two different
-keys on one column were sent but those on ``year`` and ``week_ending``, and the one column
-given twice, ``state_alpha``, was given under one key ("A column given twice")."""
+keys on one column were sent but those on ``year`` and ``week_ending``, and the two columns
+given twice, ``state_alpha`` and ``commodity_desc``, were each given under one key ("A column
+given twice")."""
 A_RANGE_OF_YEARS = (
     "For a range of years, call get_data with split_by_year=True (over MCP, the tool "
     "usda_nass_get_data), or make one call for each year with year alone."
