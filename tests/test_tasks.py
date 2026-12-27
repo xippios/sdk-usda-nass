@@ -3147,19 +3147,23 @@ def not_a_year(key: str, value: object) -> str:
 
 
 def a_list_on_an_operator(key: str, column: str) -> str:
-    """The refusal of a list of values under ``key``, ``column`` with an operator."""
+    """The refusal of a list of values under ``key``, ``column`` with an operator. Its advice
+    holds under every operator, ``__NE`` among them, whose list names the values not wanted."""
     return (
         f"{key!r} is given a list, and a key with an operator takes one value. Nothing was "
-        f"sent. Give one value, or the list to {column!r} without an operator."
+        f"sent. Give one value, or give {column!r} without an operator the list of the values "
+        "whose records you want."
     )
 
 
 def a_list_of_years(key: str) -> str:
-    """The refusal of a list of values under ``key``, a filter on ``year``."""
+    """The refusal of a list of values under ``key``, a filter on ``year``. Its advice names
+    the years wanted, since the list under ``year__NE`` names the others."""
     return (
         f"{key!r} is given a list, and a filter on 'year' takes one value. Nothing was sent. "
-        "Make one call for each year with year alone, or for a range of years give get_data "
-        "year__GE, year__LE and split_by_year=True (over MCP, the tool usda_nass_get_data)."
+        "Make one call for each year whose records you want, with year alone, or for a range "
+        "of years give get_data year__GE, year__LE and split_by_year=True (over MCP, the tool "
+        "usda_nass_get_data)."
     )
 
 
@@ -3379,6 +3383,11 @@ REFUSED_EVERYWHERE: list[tuple[str, dict[str, object], str]] = [
         a_list_of_years("year"),
     ),
     (
+        "count_data",
+        {"filters": {"commodity_desc": "CORN", "year__NE": [2012, 2013]}},
+        a_list_of_years("year__NE"),
+    ),
+    (
         "get_data",
         {"filters": {"commodity_desc": "CORN", "year__GE": [2012]}, "split_by_year": True},
         a_list_of_years("year__GE"),
@@ -3417,6 +3426,7 @@ filters are inputs of the test, not answers from Quick Stats."""
         "count-several-under-an-operator",
         "data-several-under-an-operator",
         "count-several-years",
+        "count-several-years-left-out",
         "split-several-years",
         "list-several-years",
         "count-no-value",
