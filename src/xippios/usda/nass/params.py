@@ -100,12 +100,13 @@ def unknown_column(given: str, sent: str) -> InvalidRequestError:
 def check_column(param: str) -> None:
     """Refuse a ``param`` that the packaged column table lacks, before any request.
 
-    Quick Stats refused the one unknown name that was sent, ``not_a_column``, with HTTP 400
-    ``no value`` (``docs/upstream/OBSERVED.md``, "An unknown parameter of get_param_values:
-    HTTP 400"), so the check is the package's own and raises the class of that refusal, no
-    ``UnknownCode`` (conventions §5; sdk-core ADR-0041, decision 8). A column in another case,
-    ``COMMODITY_DESC``, or as upstream's page spells it, ``value`` and ``CV %``, is refused
-    too, without its answer being known.
+    Quick Stats refused the three unknown names that were sent, ``not_a_column``,
+    ``COMMODITY_DESC``, a column in another case, and ``value``, a column as upstream's page
+    spells it, each with HTTP 400 ``no value`` (``docs/upstream/OBSERVED.md``, "An unknown
+    parameter of get_param_values: HTTP 400"), so the check is the package's own and raises
+    the class of that refusal, no ``UnknownCode`` (conventions §5; sdk-core ADR-0041, decision
+    8). ``CV %``, the page's spelling of ``CV (%)``, is refused too, without its answer being
+    known.
 
     Args:
         param: A column's name, e.g. ``"county_name"``.
