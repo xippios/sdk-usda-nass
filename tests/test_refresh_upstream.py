@@ -3,8 +3,9 @@
 The frame, ``xippios.core.refresh``, fetches through the client it is given, checks the
 attribution, writes ``FETCHED.md``, its row of ``OBSERVED.md`` among them, and the files,
 and compares them in ``--check``; core's own tests hold each of those (sdk-core ADR-0062).
-What stays the package's is what its ``Snapshot`` declares and its hook ``reduce``, the
-glossary's text read from its PDF among it. A run's three requests, the one retry a page
+What stays the package's is what its ``Snapshot`` declares, the seven pages among it that
+its pages cite and it does not request, and its hook ``reduce``, the glossary's text read
+from its PDF among it. A run's three requests, the one retry a page
 that the frame allows, its stop at a page that fails twice and the script's client, which
 sends six requests a run at most and refuses the seventh before it is sent, are held here
 too, since the snapshot's capture is a networked run with a count. Nothing here sends a
@@ -12,6 +13,7 @@ request but to a route of respx, and a run writes under ``tmp_path`` alone.
 """
 
 import importlib.util
+import re
 import time
 import tomllib
 from collections.abc import Callable
@@ -36,6 +38,18 @@ SCRIPT = ROOT / "scripts" / "refresh_upstream.py"
 API = "https://quickstats.nass.usda.gov/api"
 PARAM_DEFINE = "https://quickstats.nass.usda.gov/param_define"
 GLOSSARY = "https://quickstats.nass.usda.gov/src/glossary.pdf"
+NOT_REQUESTED = [
+    "https://www.nass.usda.gov/datasets/",
+    "https://quickstats.nass.usda.gov/",
+    "https://www.usda.gov/wps/portal/usda/usdahome?navtype=FT&navid=PRIVACY_POLICY",
+    "http://www.nass.usda.gov/Surveys/Guide_to_NASS_Surveys/Prices/updates.pdf",
+    "http://www.census.gov/geo/www/ansi/",
+    "http://www.census.gov/eos/www/naics/",
+    "http://water.usgs.gov/GIS/huc.html",
+]
+"""The seven pages that the snapshot's pages cite and a run does not request: the three that
+the api page links, two of them linked by param_define too, then the four that the
+glossary's PDF prints as text."""
 
 
 def load_script() -> ModuleType:
@@ -68,7 +82,6 @@ def test_the_snapshot_declares_the_three_pages_with_their_converters() -> None:
     ]
     assert snapshot.reduce is script.reduce
     assert snapshot.out == ROOT / "docs/upstream"
-    assert snapshot.not_fetched == ()
     assert snapshot.client is not None
     budget = snapshot.client.config.before_request
     assert isinstance(budget, script.RequestBudget)
@@ -76,6 +89,37 @@ def test_the_snapshot_declares_the_three_pages_with_their_converters() -> None:
     assert replace(snapshot.client.config, before_request=None) == config
     assert snapshot.variables == ()
     assert not any(page.keyed for page in snapshot.pages)
+
+
+def test_the_snapshot_names_the_seven_pages_it_cites_and_does_not_request() -> None:
+    """Each page that the snapshot's pages cite and a run does not request is declared with its
+    reason, which ``FETCHED.md`` prints under "Not fetched" (conventions §3;
+    https://github.com/xippios/sdk-usda-nass/issues/129)."""
+    declared = script.SNAPSHOT.not_fetched
+    assert [page.url for page in declared] == NOT_REQUESTED
+    assert all(page.reason for page in declared)
+
+
+CITED = re.compile(r"https?://[^\s)]+")
+"""A URL in a kept page, the target of a Markdown link or text as printed; the full stop that
+ends the sentence around it is no part of it."""
+
+
+def test_every_page_that_a_kept_page_cites_is_requested_or_named() -> None:
+    """Each URL that the three kept files hold is a page that a run requests or one that the
+    declaration names, and the declaration names none that they do not cite, so that a
+    refresh which brings a new link, or loses one, fails here until the declaration follows.
+    The api page's example calls, ``{API}/api_GET/?key=api key&...`` and the like, are no
+    pages: each prints the words ``api key`` where a caller's key goes."""
+    snapshot = script.SNAPSHOT
+    cited = {
+        url.rstrip(".")
+        for page in snapshot.pages
+        for url in CITED.findall((snapshot.out / page.file).read_text(encoding="utf-8"))
+        if not url.startswith(f"{API}/")
+    }
+    requested = {page.url for page in snapshot.pages}
+    assert cited - requested == {page.url for page in snapshot.not_fetched}
 
 
 def test_the_attribution_and_the_words_that_state_nothing() -> None:
@@ -308,6 +352,24 @@ def test_a_run_sends_one_request_a_page_and_a_check_as_many(
     assert "3 requests sent, each redirect and retry counted" in printed
     assert "The snapshot is current" in printed
     assert {path.name: path.read_bytes() for path in out.iterdir()} == written
+
+
+def test_a_run_lists_the_pages_it_cites_and_requests_none_of_them(
+    snapshot: Snapshot, respx_mock: respx.MockRouter
+) -> None:
+    """``FETCHED.md`` as a run writes it: under "Not fetched" a row for each of the seven
+    cited pages, "(not requested)" in place of a status, and the run's three requests are
+    those of its pages. No cited page has a route, so a request for one would fail loudly."""
+    routes = serve(respx_mock)
+    assert run(snapshot, []) == 0
+    assert calls(routes) == [1, 1, 1]
+    assert len(respx_mock.calls) == 3
+    written = (snapshot.out / "FETCHED.md").read_text(encoding="utf-8")
+    _, table = written.split("\n## Not fetched\n", 1)
+    rows = [line.split(" | ") for line in table.splitlines() if line.startswith("| http")]
+    assert [row[:3] for row in rows] == [
+        [f"| {url}", "(not requested)", "-"] for url in NOT_REQUESTED
+    ]
 
 
 @pytest.mark.parametrize("status", [503, 429])
