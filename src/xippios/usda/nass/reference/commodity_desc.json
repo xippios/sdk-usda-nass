@@ -1,7 +1,7 @@
 {
   "param": "commodity_desc",
   "endpoint": "get_param_values",
-  "fetched": "2026-12-03T11:58:10Z",
+  "fetched": "2026-12-27T04:54:40Z",
   "records": [
     {
       "commodity_desc": "AG LAND"

@@ -345,6 +345,22 @@ def test_every_packaged_parameter_is_checked(respx_mock: respx.MockRouter) -> No
     assert not respx_mock.calls
 
 
+@pytest.mark.parametrize("value", ["SALES TO INSTITUTIONS", "SALES TO INTERMEDIATE MARKETS"])
+def test_a_domain_that_the_list_of_0_5_0_lacked_is_listed_and_sent(
+    replay_fixture: Callable[[str, str], respx.Route], value: str
+) -> None:
+    """Quick Stats serves two values of ``domain_desc`` that the packaged list of 0.5.0
+    lacked, so the package refused each with ``UnknownCode`` before a request
+    (https://github.com/xippios/sdk-usda-nass/issues/140)."""
+    assert value in tasks.list_param_values("domain_desc").data
+    # get_counts/no_match, a count of 0 recorded for year=1800, answers the query: the test
+    # asserts only what was sent (conventions §10, kind 3).
+    route = replay_fixture("get_counts", "no_match")
+    tasks.count_data({"domain_desc": value})
+    assert route.call_count == 1
+    assert sent_query(route)["domain_desc"] == value
+
+
 def test_operator_keys_of_packaged_parameters_are_sent_as_given(
     replay_fixture: Callable[[str, str], respx.Route],
 ) -> None:
