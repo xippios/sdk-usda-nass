@@ -21,10 +21,11 @@ ADR-0062). Every request goes through a client of the package's own configuratio
 ``xippios.usda.nass._client.config``, so the documentation's host, the API's own, takes the
 API's pace, and the client holds no key, since no page is a keyed sample. The script's own
 code is ``reduce``, the client's ``RequestBudget`` and its declaration: the pages, the
-attribution, the words the attribution check reads past (``VOCABULARY``) and how the pages
-are captured. ``reduce`` converts with ``markdownify`` and ``pypdf``, the source's own
-dependencies, pinned in the dev group of ``pyproject.toml``, since the script runs in the
-project's environment. No key is needed or read.
+pages that these cite and a run does not request (``NOT_FETCHED``), the attribution, the
+words the attribution check reads past (``VOCABULARY``) and how the pages are captured.
+``reduce`` converts with ``markdownify`` and ``pypdf``, the source's own dependencies,
+pinned in the dev group of ``pyproject.toml``, since the script runs in the project's
+environment. No key is needed or read.
 
 A run sends 3 requests, one a page, and 6 at most, ``MOST``: the frame asks a page once
 more after a network error, a 5xx or a 429, and follows a redirect on a page's host, up to
@@ -48,7 +49,16 @@ from markdownify import ATX, MarkdownConverter
 from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 from xippios.core import AsyncClient, InvalidRequestError
-from xippios.core.refresh import Page, Response, Snapshot, Statement, changed, decode, run
+from xippios.core.refresh import (
+    NotFetched,
+    Page,
+    Response,
+    Snapshot,
+    Statement,
+    changed,
+    decode,
+    run,
+)
 
 from xippios.usda.nass._client import SOURCE, config
 
@@ -66,6 +76,49 @@ PAGES: tuple[Page, ...] = (
     Page(GLOSSARY_URL, "glossary.md", note="the PDF's text read by pypdf, a fenced block a page"),
 )
 """Every page the snapshot records, in the order of ``FETCHED.md``'s rows."""
+
+NOT_FETCHED: tuple[NotFetched, ...] = (
+    NotFetched(
+        "https://www.nass.usda.gov/datasets/",
+        "the Data Set Download, which the api page and param_define link: tab-delimited files "
+        "of the Quick Stats data, no API documentation",
+    ),
+    NotFetched(
+        "https://quickstats.nass.usda.gov/",
+        "the Quick Stats search page, which the api page and param_define link: the web "
+        "application over the same data, no API documentation",
+    ),
+    NotFetched(
+        "https://www.usda.gov/wps/portal/usda/usdahome?navtype=FT&navid=PRIVACY_POLICY",
+        "the USDA Web Privacy Policy, which the NASS API Terms of Service on the api page link "
+        "and whose relevant sections they take in: a policy, no API documentation",
+    ),
+    NotFetched(
+        "http://www.nass.usda.gov/Surveys/Guide_to_NASS_Surveys/Prices/updates.pdf",
+        "the PDF in which NASS explains the end of its preliminary prices in January 2015, "
+        "which the glossary cites under `DU`: a note on the data, no API documentation",
+    ),
+    NotFetched(
+        "http://www.census.gov/geo/www/ansi/",
+        "the Census Bureau's page on the ANSI codes, which the glossary cites under `ANSI`: "
+        "another agency's page, no API documentation",
+    ),
+    NotFetched(
+        "http://www.census.gov/eos/www/naics/",
+        "the Census Bureau's page on the industry classification NAICS, which the glossary "
+        "cites under `NAICS`: another agency's page, no API documentation",
+    ),
+    NotFetched(
+        "http://water.usgs.gov/GIS/huc.html",
+        "the U.S. Geological Survey's page on the hydrologic unit codes, which the glossary "
+        "cites under `Watershed`: another agency's page, no API documentation",
+    ),
+)
+"""Every page that a recorded page cites and a run does not request, with its reason: those
+that the api page links, two of them linked by param_define too, then those whose URL the
+glossary's PDF prints as text. Conventions §3 leave open which linked pages take a row
+(https://github.com/xippios/sdk-core/issues/638), so each one is listed. The api page's
+example calls are no pages: each prints the words ``api key`` where a caller's key goes."""
 
 MOST = 2 * len(PAGES)
 """The most requests a run sends, 6: each page and the one retry that core's frame asks of it
@@ -352,6 +405,7 @@ SNAPSHOT = Snapshot(
     slug="usda-nass",
     pages=PAGES,
     attribution=ATTRIBUTION,
+    not_fetched=NOT_FETCHED,
     vocabulary=VOCABULARY,
     capture=CAPTURE,
     out=ROOT / "docs/upstream",
