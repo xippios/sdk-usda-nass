@@ -50,7 +50,7 @@ from xippios.usda.nass import api, tasks
 from xippios.usda.nass._client import BASE_URL, client, config
 from xippios.usda.nass.errors import MCP_SPLIT_YEARS, SPLIT_CEILING, QueryTooLarge
 from xippios.usda.nass.mcp import run, server
-from xippios.usda.nass.models import ApiGetResponse, GetCountsResponse, QuickStatsRecord
+from xippios.usda.nass.models import ApiGetResponse, Filters, GetCountsResponse, QuickStatsRecord
 from xippios.usda.nass.params import PACKAGE, PACKAGED_PARAMS, columns, validate_filters
 
 NO_MATCH = (
@@ -2764,21 +2764,15 @@ async def test_upstream_counts_a_column_given_twice_as_the_sum_of_its_values(
     and of the other, as alternatives, for ``state_alpha`` and for ``commodity_desc``
     (https://github.com/xippios/sdk-usda-nass/issues/119). Iowa before Virginia counts as
     Virginia before Iowa, an answer that the proxy in front marked as one from its cache, so
-    it shows what a caller gets and not that Quick Stats read that order. ``Filters`` holds
-    one value a key, so the query with two goes to the client as the wrapper hands it on, and
-    each order is a case of its own, since core's cache sorts the parameters and would answer
-    the second from the first."""
+    it shows what a caller gets and not that Quick Stats read that order. Each order is a
+    case of its own, since core's cache sorts the parameters and would answer the second
+    from the first."""
     alone = []
     for value, case in singles.items():
         replay_fixture("get_counts", case, match_params=[column])
         alone.append((await api.get_counts({**filters, column: value})).payload.count)
     route = replay_fixture("get_counts", given_twice, match_params=[column])
-    answer = await client.get_answer(
-        "/get_counts/",
-        params={**filters, column: list(singles)},
-        parse=GetCountsResponse,
-        endpoint="get_counts",
-    )
+    answer = await api.get_counts({**filters, column: list(singles)})
     repeated = "&".join(f"{column}={value}" for value in singles)
     assert f"&{repeated}&" in sent_urls(route)[0]
     assert alone == counts
@@ -2793,13 +2787,7 @@ async def test_upstream_answers_the_records_of_both_values_of_a_column_given_twi
     does. The corn prices of 2023 with Virginia and Iowa are 14 records, as many as the pair
     counts: Virginia's one and Iowa's 13 as they were answered for Iowa alone."""
     route = replay_fixture("api_get", "corn_price_received_VA_IA_2023")
-    answer = await client.get_answer(
-        "/api_GET/",
-        params={**PRICES_2023, "state_alpha": ["VA", "IA"], "format": "JSON"},
-        parse=ApiGetResponse,
-        endpoint="api_GET",
-    )
-    records = answer.payload.data
+    records = (await api.api_get({**PRICES_2023, "state_alpha": ["VA", "IA"]})).payload.data
     assert "&state_alpha=VA&state_alpha=IA&" in sent_urls(route)[0]
     assert Counter(record.state_alpha for record in records) == {"VA": 1, "IA": 13}
     iowa = [record for record in records if record.state_alpha == "IA"]
@@ -3158,6 +3146,23 @@ def not_a_year(key: str, value: object) -> str:
     )
 
 
+def a_list_on_an_operator(key: str, column: str) -> str:
+    """The refusal of a list of values under ``key``, ``column`` with an operator."""
+    return (
+        f"{key!r} is given a list, and a key with an operator takes one value. Nothing was "
+        f"sent. Give one value, or the list to {column!r} without an operator."
+    )
+
+
+def a_list_of_years(key: str) -> str:
+    """The refusal of a list of values under ``key``, a filter on ``year``."""
+    return (
+        f"{key!r} is given a list, and a filter on 'year' takes one value. Nothing was sent. "
+        "Make one call for each year with year alone, or for a range of years give get_data "
+        "year__GE, year__LE and split_by_year=True (over MCP, the tool usda_nass_get_data)."
+    )
+
+
 TWO_ON_A_COLUMN: list[tuple[dict[str, str | int], tuple[str, str, str]]] = [
     ({"year__GE": 2023, "year__LE": 2024}, ("year__GE", "year__LE", "year")),
     ({"year__LE": 2024, "year__GE": 2023}, ("year__LE", "year__GE", "year")),
@@ -3358,9 +3363,41 @@ REFUSED_EVERYWHERE: list[tuple[str, dict[str, object], str]] = [
         {"param": "class_desc", "filters": {"commodity_desc": "CATTLE", "year": "20x2"}},
         not_a_year("year", "20x2"),
     ),
+    (
+        "count_data",
+        {"filters": {"commodity_desc": "CORN", "state_alpha__NE": ["VA", "IA"]}},
+        a_list_on_an_operator("state_alpha__NE", "state_alpha"),
+    ),
+    (
+        "get_data",
+        {"filters": {"commodity_desc": "CORN", "county_name__LIKE": ["A%"]}},
+        a_list_on_an_operator("county_name__LIKE", "county_name"),
+    ),
+    (
+        "count_data",
+        {"filters": {"commodity_desc": "CORN", "year": [2012, 2013]}},
+        a_list_of_years("year"),
+    ),
+    (
+        "get_data",
+        {"filters": {"commodity_desc": "CORN", "year__GE": [2012]}, "split_by_year": True},
+        a_list_of_years("year__GE"),
+    ),
+    (
+        "list_param_values",
+        {"param": "class_desc", "filters": {"year__LIKE": ["201%", "202%"]}},
+        a_list_of_years("year__LIKE"),
+    ),
+    (
+        "count_data",
+        {"filters": {"commodity_desc": "CORN", "county_name": []}},
+        "'county_name' is given an empty list, which names no value. Nothing was sent. Give one "
+        "value or more, or leave 'county_name' out to get every value of the column.",
+    ),
 ]
-"""Each refusal of two filters on one column, of a year that is no whole year and of a key with
-no operator after its ``__``, as each adapter takes its arguments, with its message; the
+"""Each refusal of two filters on one column, of a year that is no whole year, of a key with
+no operator after its ``__`` and of a list of values that no recording shows Quick Stats
+reading or that names none, as each adapter takes its arguments, with its message; the
 filters are inputs of the test, not answers from Quick Stats."""
 
 
@@ -3377,6 +3414,12 @@ filters are inputs of the test, not answers from Quick Stats."""
         "count-no-operator",
         "list-two-years",
         "list-not-a-year",
+        "count-several-under-an-operator",
+        "data-several-under-an-operator",
+        "count-several-years",
+        "split-several-years",
+        "list-several-years",
+        "count-no-value",
     ],
 )
 async def test_each_refusal_reaches_python_mcp_and_http_with_nothing_sent(
@@ -3402,6 +3445,165 @@ async def test_each_refusal_reaches_python_mcp_and_http_with_nothing_sent(
     assert refused.json()["title"] == "InvalidRequestError"
     assert refused.json()["detail"] == refusal
     assert not respx_mock.calls
+
+
+# --- A list of values for one column (https://github.com/xippios/sdk-usda-nass/issues/119) ---
+
+TWO_STATES: Filters = {**PRICES_2023, "state_alpha": ["VA", "IA"]}
+"""The filters of ``corn_price_received_VA_IA_2023``, of ``get_counts`` and of ``api_get``."""
+
+
+@pytest.mark.anyio
+async def test_a_list_of_values_counts_the_sum_of_its_values_from_python_mcp_and_http(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """Corn prices of 2023 count 1 for Virginia, 13 for Iowa and 14 for the list of the two,
+    each count from its recording. The list is sent as Quick Stats' parameter repeated, its
+    values in the caller's order, and ``meta.request`` holds it as given. The client keeps
+    the count, so the tool and the route read it with no further request."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from xippios.usda.nass.http import router
+
+    singles = []
+    for state, case in (("VA", VA_PRICES), ("IA", IA_PRICES)):
+        replay_fixture("get_counts", case, match_params=["state_alpha"])
+        singles.append(tasks.count_data({**PRICES_2023, "state_alpha": state}).data)
+    route = replay_fixture(
+        "get_counts", "corn_price_received_VA_IA_2023", match_params=["state_alpha"]
+    )
+    result = tasks.count_data(TWO_STATES)
+    assert singles == [1, 13]
+    assert result.data == result.meta.total == sum(singles)
+    assert result.meta.request == TWO_STATES
+    assert "&state_alpha=VA&state_alpha=IA&" in sent_urls(route)[0]
+    over_mcp = await mcp_call(server, "usda_nass_count_data", {"filters": TWO_STATES})
+    app = FastAPI()
+    app.include_router(router)
+    over_http = TestClient(app).post("/usda-nass/count_data", json={"filters": TWO_STATES})
+    assert over_http.status_code == 200, over_http.text
+    for payload in (over_mcp, over_http.json()):
+        assert payload["data"] == 14
+        assert payload["meta"]["request"] == TWO_STATES
+    assert route.call_count == 1
+
+
+@pytest.mark.anyio
+async def test_a_list_of_values_answers_the_records_of_each_from_python_and_mcp(
+    replay_fixture: ReplayFixture, fixtures_dir: Path
+) -> None:
+    """The records of the list of Virginia and Iowa are Virginia's one and Iowa's 13, the
+    count and the data each from its recording for the two."""
+    counted = replay_fixture("get_counts", "corn_price_received_VA_IA_2023")
+    fetched = replay_fixture("api_get", "corn_price_received_VA_IA_2023")
+    result = tasks.get_data(TWO_STATES)
+    assert Counter(record.state_alpha for record in result.data) == {"VA": 1, "IA": 13}
+    iowa = [record for record in result.data if record.state_alpha == "IA"]
+    assert iowa == recorded_chunk(fixtures_dir, "corn_price_received_IA_2023")
+    assert result.meta.total == 14
+    assert result.meta.request == TWO_STATES
+    payload = await mcp_call(server, "usda_nass_get_data", {"filters": TWO_STATES})
+    assert Counter(row["state_alpha"] for row in payload["data"]) == {"VA": 1, "IA": 13}
+    assert (counted.call_count, fetched.call_count) == (1, 1)
+
+
+@pytest.mark.anyio
+async def test_a_split_by_year_sends_the_list_with_each_year(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """A split replaces the filters on ``year`` alone, so every yearly count and fetch
+    carries both states. The answers were recorded for Iowa: the test asserts only what was
+    sent (conventions §10, kind 3)."""
+    routes = mount_ia_split(replay_fixture)
+    filters = {**IA_FILTERS, "state_alpha": ["VA", "IA"]}
+    arguments = {"filters": filters, "split_by_year": True}
+    payload = await mcp_call(server, "usda_nass_get_data", arguments)
+    assert payload["meta"]["request"] == {**filters, "split_by_year": True}
+    for name, route in routes.items():
+        assert route.call_count == 1, name
+        assert "state_alpha=VA&state_alpha=IA&year=" in sent_urls(route)[0], name
+
+
+@pytest.mark.anyio
+async def test_list_param_values_sends_a_list_of_values_beside_param(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """``filters`` of the lookup takes what ``count_data`` takes. No recording shows what
+    Quick Stats lists beside a column given twice: ``get_param_values/class_desc_cattle``,
+    recorded for cattle alone, answers, and the test asserts only what was sent
+    (conventions §10, kind 3)."""
+    route = replay_fixture("get_param_values", "class_desc_cattle")
+    filters = {"commodity_desc": ["CATTLE", "HOGS"]}
+    arguments = {"param": "class_desc", "filters": filters}
+    payload = await mcp_call(server, "usda_nass_list_param_values", arguments)
+    assert payload["meta"]["request"] == {"param": "class_desc", **filters}
+    assert "?param=class_desc&commodity_desc=CATTLE&commodity_desc=HOGS&" in sent_urls(route)[0]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("column", "values", "refused"),
+    [
+        ("state_alpha", ["VA", "XX"], "XX"),
+        ("commodity_desc", ["CORNN", "SOYBEANS"], "CORNN"),
+        ("state_alpha", ["VA", 51], 51),
+    ],
+    ids=["unknown", "misspelled", "integer"],
+)
+async def test_each_value_of_a_list_is_checked_as_a_single_one_is(
+    respx_mock: respx.MockRouter, column: str, values: list[str | int], refused: str | int
+) -> None:
+    """A list for a packaged parameter is refused for its first value that the packaged list
+    lacks, word for word as that value alone is, to a Python caller and to an agent. No
+    route is mounted. Each value is an input of the test, not an answer from Quick Stats."""
+    with pytest.raises(InvalidRequestError) as in_a_list:
+        tasks.count_data({column: values})
+    with pytest.raises(InvalidRequestError) as alone:
+        tasks.count_data({column: refused})
+    assert type(in_a_list.value) is type(alone.value)
+    assert str(in_a_list.value) == str(alone.value)
+    texts = [
+        await mcp_call_text(server, "usda_nass_get_data", {"filters": {column: given}})
+        for given in (values, refused)
+    ]
+    assert texts[0] == texts[1]
+    assert not respx_mock.calls
+
+
+def test_an_empty_list_for_a_packaged_parameter_is_refused_by_cores_check(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """An empty list sends no parameter, so it would count what no filter on the column
+    counts. Core's check refuses it for a packaged parameter, naming what the list holds."""
+    with pytest.raises(InvalidRequestError) as info:
+        tasks.count_data({"commodity_desc": "CORN", "state_alpha": []})
+    assert not isinstance(info.value, UnknownCode)
+    assert str(info.value).startswith("state_alpha lists no code: ")
+    assert "Nothing was sent." in str(info.value)
+    assert not respx_mock.calls
+
+
+def test_several_values_are_checked_and_sent_as_a_list_of_the_packages_own() -> None:
+    """A tuple is several values as a list is, and what the caller does to a list after the
+    call changes no ``meta.request``."""
+    given = ["VA", "ia"]
+    checked = validate_filters({"state_alpha": given, "county_name": ("ADAMS", "ALLEN")})
+    given.append("XX")
+    assert checked == {"state_alpha": ["VA", "ia"], "county_name": ["ADAMS", "ALLEN"]}
+
+
+@pytest.mark.anyio
+async def test_the_text_of_filters_shows_a_list_of_values() -> None:
+    """An agent reads in the text of each tool's ``filters`` how several values are given, and
+    a reader of the README the same."""
+    shown = '{"state_alpha": ["VA", "IA"]}'
+    tools = {tool.name: tool for tool in await server.list_tools()}
+    for name in ("count_data", "get_data", "list_param_values"):
+        text = tools[f"usda_nass_{name}"].input_schema["properties"]["filters"]["description"]
+        assert f"``{shown}``" in " ".join(text.split()), name
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    assert f"`{shown}`" in " ".join(readme.split())
 
 
 # --- list_param_values with filters (https://github.com/xippios/sdk-usda-nass/issues/48) ---
