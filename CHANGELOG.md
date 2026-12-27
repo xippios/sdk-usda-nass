@@ -4,6 +4,53 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/) (pre-1.0: breaking changes bump the minor).
 
+## [0.5.1] - 2026-12-27
+
+### Added
+
+- `filters` of `count_data`, `get_data` and `list_param_values` takes a list of values for a column
+  without an operator, `year` apart: `{"state_alpha": ["VA", "IA"]}` asks for the records of
+  either, and each value is checked as a single one is. A list on `year` or under a key with an
+  operator, an empty list, and a sequence that is neither a list nor a tuple, such as `bytes`, are
+  refused with `InvalidRequestError` before a request. The MCP tools and the routes of 0.5.0
+  refused every list, while a Python call was answered for each of these three but on `year`, bare
+  or with a comparison, and on the ten packaged parameters without an operator.
+  (https://github.com/xippios/sdk-usda-nass/issues/119)
+- `docs/upstream/OBSERVED.md` notes, with no task changed, that Quick Stats answers a call
+  without a key with HTTP 401, and that the gateway in front of it refused one network with HTTP
+  403, with a key and without one. No task sends a call without a key, since the package raises
+  `ConfigError` before the request where `NASS_API_KEY` is not set. The gateway's 403 does reach
+  a task's caller, as an `AuthError` that does not say that the key was refused.
+  (https://github.com/xippios/sdk-usda-nass/issues/154)
+- `docs/upstream/OBSERVED.md` notes from seven recordings that Quick Stats takes the values of a
+  column given twice as alternatives, for `state_alpha` and for `commodity_desc`: the count of the
+  two is the sum of their single counts, and the records of Virginia and Iowa given together are
+  those of both. (https://github.com/xippios/sdk-usda-nass/issues/119)
+- `docs/upstream/OBSERVED.md` notes from two recordings, with no task changed, that Quick Stats
+  refuses `COMMODITY_DESC` and `value` as the `param` of `get_param_values` with HTTP 400, as it
+  refuses `not_a_column`. `list_param_values` refuses both before a request, as it did, and
+  `CV %` too, whose answer from Quick Stats stays unknown.
+  (https://github.com/xippios/sdk-usda-nass/issues/123)
+
+### Changed
+
+- The README's `## Scope` says why the CSV, XML and JSONP formats of `api_GET` are not offered:
+  they carry the records of the JSON answer, which the package reads already, as the maintainer
+  decided on 2026-12-26. (https://github.com/xippios/sdk-usda-nass/issues/142)
+
+### Fixed
+
+- `docs/upstream/FETCHED.md` lists under `Not fetched` the seven pages that the documentation's
+  snapshot cites and does not request, each with its reason, where it listed none. The snapshot
+  was captured again on 2026-12-27 and its three pages came back as they stood, so
+  `list_columns` answers the same 39 columns with that capture's time in `meta.retrieved_at`.
+  (https://github.com/xippios/sdk-usda-nass/issues/129)
+- The packaged list of `domain_desc` holds two values that Quick Stats serves and that 0.5.0
+  refused with `UnknownCode` before a request, `SALES TO INSTITUTIONS` and
+  `SALES TO INTERMEDIATE MARKETS`. All ten lists of a parameter's values were fetched again
+  on 2026-12-27, and no other record changed.
+  (https://github.com/xippios/sdk-usda-nass/issues/140)
+
 ## [0.5.0] - 2026-12-04
 
 ### Added

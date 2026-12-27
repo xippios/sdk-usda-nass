@@ -197,10 +197,10 @@ exactly tasks.__all__, and tasks_write.__all__ where the package has write tasks
 | none: the page [`param_define`](https://quickstats.nass.usda.gov/param_define) of the documentation, packaged | `tasks.list_columns()` | `usda_nass_list_columns` | alpha |
 | `get_param_values` | `tasks.list_param_values(param, filters=)` | `usda_nass_list_param_values` | alpha |
 
-0.5.0 serves four tasks: the three over the operations that `## Scope` names, and
-`list_columns`, which answers from the packaged page `param_define` without a request. 0.5.0
-requires xippios-core 0.5.x (`~=0.5.0`), as 0.4.0 did, and 0.3.0 does not work with core
-0.5.0. Alpha: the public surface may change in a minor version before 1.0 (conventions §12);
+0.5.1 serves the four tasks of 0.5.0: the three over the operations that `## Scope` names, and
+`list_columns`, which answers from the packaged page `param_define` without a request. 0.5.1
+requires xippios-core 0.5.x (`~=0.5.0`), as 0.5.0 and 0.4.0 did, and 0.3.0 does not work with
+core 0.5.0. Alpha: the public surface may change in a minor version before 1.0 (conventions §12);
 `CHANGELOG.md` lists every change.
 
 ## Upstream terms and attribution
