@@ -162,11 +162,13 @@ _A_RANGE_OF_YEARS = (
 )
 
 _SEVERAL_YEARS = (
-    "Make one call for each year with year alone, or for a range of years give get_data "
-    "year__GE, year__LE and split_by_year=True (over MCP, the tool usda_nass_get_data)."
+    "Make one call for each year whose records you want, with year alone, or for a range "
+    "of years give get_data year__GE, year__LE and split_by_year=True (over MCP, the tool "
+    "usda_nass_get_data)."
 )
-"""What the refusal of a list on ``year`` names in its place, with the split's own filters,
-since the call it refuses may ask for the split already."""
+"""What the refusal of a list on ``year`` names in its place: the years wanted, since a list
+under ``year__NE`` names the others, and the split's own filters, since the call it refuses
+may ask for the split already."""
 
 
 def _check_key(key: str, known: Mapping[str, str]) -> None:
@@ -218,13 +220,18 @@ def _check_takes_a_list(key: str, column: str, operator: str) -> None:
     Quick Stats takes the values of a column given twice as alternatives
     (``docs/upstream/OBSERVED.md``, "A column given twice"). Neither ``year`` nor a key with
     an operator was sent so, and Quick Stats keeps one of two bounds on ``year`` ("One bound
-    on year a query"), so what it would make of such a list is not known.
+    on year a query"), so what it would make of such a list is not known. The advice names
+    the values wanted, which holds under every operator: the list of ``state_alpha__NE``,
+    given to ``state_alpha``, would ask for the very states it leaves out.
     """
     if column == _YEAR:
         takes, advice = "a filter on 'year'", _SEVERAL_YEARS
     elif operator:
         takes = "a key with an operator"
-        advice = f"Give one value, or the list to {column!r} without an operator."
+        advice = (
+            f"Give one value, or give {column!r} without an operator the list of the values "
+            "whose records you want."
+        )
     else:
         return
     raise InvalidRequestError(

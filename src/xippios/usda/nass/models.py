@@ -86,9 +86,10 @@ Keys are the column names that ``list_columns`` answers (``commodity_desc``,
 unknown column names rather than rejecting them; the tasks validate keys first.
 
 A list holds several values of one column, ``{"state_alpha": ["VA", "IA"]}``, and is sent as
-the parameter given once for each, which Quick Stats reads as alternatives
-(``docs/upstream/OBSERVED.md``, "A column given twice"). The tasks take one for a column
-without an operator, ``year`` apart.
+the parameter given once for each. Recordings of two values show Quick Stats reading them as
+alternatives for ``state_alpha`` and for ``commodity_desc``, and a list on another column or of
+more values rests on the same reading (``docs/upstream/OBSERVED.md``, "A column given twice").
+The tasks take a list for a column without an operator, ``year`` apart.
 """
 
 

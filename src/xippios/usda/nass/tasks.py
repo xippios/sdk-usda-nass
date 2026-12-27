@@ -270,17 +270,19 @@ async def count_data_async(filters: Filters) -> Result[int]:
             so ``{"commodity_desc": "CORN", "year__GE": 2012, "state_alpha": "VA"}``
             counts corn records for Virginia from 2012 on. A column without an operator,
             ``year`` apart, takes a list of values too, ``{"state_alpha": ["VA", "IA"]}``
-            for the records of either, and each is checked as a single value is. A list
-            under a key with an operator or on ``year``, and an empty list, raise
-            ``InvalidRequestError`` before anything is sent. One column takes one filter:
-            two, such as ``year__GE`` with ``year__LE``, raise ``InvalidRequestError``
-            before anything is sent; ``get_data`` with ``split_by_year`` fetches a range of
-            years year by year, or count each year with ``year`` alone. Quick Stats keeps
-            one of two bounds on ``year`` and on ``week_ending`` and would count another
-            range, and every other pair is refused by the package's rule alone. ``year``,
-            bare or with ``__LE``, ``__LT``, ``__GT``, ``__GE`` or ``__NE``, takes a whole
-            year, ``2012`` or ``"2012"``, and another value raises ``InvalidRequestError``
-            before anything is sent.
+            for the records of either. Quick Stats does not document this: recordings of two
+            values show it for ``state_alpha`` and for ``commodity_desc``, and a list on
+            another column or of more values rests on the same reading. Each value is
+            checked as a single one is. A list under a key with an operator or on ``year``,
+            and an empty list, raise ``InvalidRequestError`` before anything is sent. One
+            column takes one filter: two, such as ``year__GE`` with ``year__LE``, raise
+            ``InvalidRequestError`` before anything is sent; ``get_data`` with
+            ``split_by_year`` fetches a range of years year by year, or count each year with
+            ``year`` alone. Quick Stats keeps one of two bounds on ``year`` and on
+            ``week_ending`` and would count another range, and every other pair is refused
+            by the package's rule alone. ``year``, bare or with ``__LE``, ``__LT``,
+            ``__GT``, ``__GE`` or ``__NE``, takes a whole year, ``2012`` or ``"2012"``, and
+            another value raises ``InvalidRequestError`` before anything is sent.
     """
     checked = validate_filters(filters)
     answer = await api.get_counts(checked)
@@ -479,8 +481,10 @@ async def get_data_async(
             operator, ``commodity_desc__LIKE`` say, is not checked against its list, the
             way to a value newer than the list. A column without an operator, ``year``
             apart, takes a list of values too, ``{"state_alpha": ["VA", "IA"]}`` for the
-            records of either. A query that stays well under the limit names the commodity,
-            the statistic, the level and the time, e.g.
+            records of either. Quick Stats does not document this: recordings of two values
+            show it for ``state_alpha`` and for ``commodity_desc``, and a list on another
+            column or of more values rests on the same reading. A query that stays well
+            under the limit names the commodity, the statistic, the level and the time, e.g.
             ``{"commodity_desc": "CORN", "statisticcat_desc": "AREA PLANTED",
             "agg_level_desc": "STATE", "state_alpha": "VA", "year": 2012}``. Two filters on
             one column raise ``InvalidRequestError`` before anything is sent, as for
