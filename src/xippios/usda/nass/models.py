@@ -92,7 +92,7 @@ more values rests on the same reading (``docs/upstream/OBSERVED.md``, "A column 
 The tasks take a list for a column without an operator, ``year`` apart, a tuple as a list, and
 no other sequence. They refuse a value of a kind that this type does not declare before a
 request, ``None``, a float, a bool or a set say, but for a date and a ``datetime``, which are
-sent as their text, ``YYYY-MM-DD`` and ``YYYY-MM-DD HH:MM:SS``.
+sent as their text.
 """
 
 

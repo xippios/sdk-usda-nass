@@ -257,7 +257,7 @@ def _one_value(key: str, value: object) -> str | int:
     the type of ``Filters``, is its text, ``YYYY-MM-DD``, the form in which Quick Stats was
     seen to read a bound on ``load_time`` (``docs/upstream/OBSERVED.md``, "A bound on
     load_time holds"). A ``datetime`` is a date to Python and the type of a record's
-    ``load_time``; its text is ``YYYY-MM-DD HH:MM:SS``, a form that no recording shows Quick
+    ``load_time``, and is its text too, with a time of day, which no recording shows Quick
     Stats reading. Several values are a list or a tuple, which ``_values`` takes apart.
     """
     if isinstance(value, bool) or not isinstance(value, str | Integral | date):
@@ -343,11 +343,10 @@ def validate_filters(
     operator, one on ``year`` and an empty one, which would send no filter on its column, are
     refused. A tuple is taken as a list is. A value, alone or in a list, is a text or a whole
     number: ``None``, a float, a bool, a set and every other kind, ``bytes`` and a ``range``
-    among them, are refused, and beside the two only a date passes, sent as its text, such as
-    a bound on ``load_time``: ``YYYY-MM-DD``, and ``YYYY-MM-DD HH:MM:SS`` for a ``datetime``.
-    A text and a whole number are sent as given. The keys are checked first, then the columns,
-    then the kind of each value with the lists and the years, and then the packaged lists,
-    each in the caller's order.
+    among them, are refused, and beside the two only a date passes, a ``datetime`` among them,
+    sent as its text, such as a bound on ``load_time``. A text and a whole number are sent as
+    given. The keys are checked first, then the columns, then the kind of each value with the
+    lists and the years, and then the packaged lists, each in the caller's order.
 
     Args:
         filters: The query parameters as the caller gave them.
