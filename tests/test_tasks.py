@@ -10,10 +10,10 @@ import re
 import sys
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -52,7 +52,13 @@ from xippios.usda.nass._client import BASE_URL, client, config
 from xippios.usda.nass.errors import MCP_SPLIT_YEARS, SPLIT_CEILING, QueryTooLarge
 from xippios.usda.nass.mcp import run, server
 from xippios.usda.nass.models import ApiGetResponse, Filters, GetCountsResponse, QuickStatsRecord
-from xippios.usda.nass.params import PACKAGE, PACKAGED_PARAMS, columns, validate_filters
+from xippios.usda.nass.params import (
+    OPERATORS,
+    PACKAGE,
+    PACKAGED_PARAMS,
+    columns,
+    validate_filters,
+)
 
 NO_MATCH = (
     "no Quick Stats record matches the filters of GET /api/api_GET/ (upstream: bad request "
@@ -3168,6 +3174,14 @@ def a_list_of_years(key: str) -> str:
     )
 
 
+def no_value_at_all(key: str) -> str:
+    """The refusal of an empty list under ``key``, which names no value, before a request."""
+    return (
+        f"{key!r} is given an empty list, which names no value. Nothing was sent. Give one "
+        f"value or more, or leave {key!r} out to get every value of the column."
+    )
+
+
 TWO_ON_A_COLUMN: list[tuple[dict[str, str | int], tuple[str, str, str]]] = [
     ({"year__GE": 2023, "year__LE": 2024}, ("year__GE", "year__LE", "year")),
     ({"year__LE": 2024, "year__GE": 2023}, ("year__LE", "year__GE", "year")),
@@ -3401,8 +3415,7 @@ REFUSED_EVERYWHERE: list[tuple[str, dict[str, object], str]] = [
     (
         "count_data",
         {"filters": {"commodity_desc": "CORN", "county_name": []}},
-        "'county_name' is given an empty list, which names no value. Nothing was sent. Give one "
-        "value or more, or leave 'county_name' out to get every value of the column.",
+        no_value_at_all("county_name"),
     ),
 ]
 """Each refusal of two filters on one column, of a year that is no whole year, of a key with
@@ -3605,7 +3618,7 @@ def test_several_values_are_checked_and_sent_as_a_list_of_the_packages_own() -> 
 
 
 def no_value(key: str, value: object) -> str:
-    """The refusal of ``value``, a sequence that is no text, as one value of ``key``."""
+    """The refusal of ``value``, no text and no whole number, as one value of ``key``."""
     return (
         f"{key}={value!r} is not a text or a whole number. Nothing was sent. Give a text or a "
         "whole number, or for a column without an operator, year apart, a list of them."
@@ -3621,7 +3634,7 @@ def no_value(key: str, value: object) -> str:
         ("county_code", range(1, 4), no_value("county_code", range(1, 4))),
         ("county_name", ["ADAMS", b"ALLEN"], no_value("county_name", b"ALLEN")),
         ("county_name", [["ADAMS", "ALLEN"]], no_value("county_name", ["ADAMS", "ALLEN"])),
-        ("state_alpha", b"VA", "b'VA' is not a text code: state_alpha takes the text codes of "),
+        ("state_alpha", b"VA", no_value("state_alpha", b"VA")),
         ("year", b"2012", not_a_year("year", b"2012")),
     ],
     ids=[
@@ -3641,11 +3654,113 @@ def test_a_sequence_that_is_no_list_is_refused_and_never_read_as_several_values(
     """Python counts ``bytes`` and a ``range`` among the sequences of integers, so ``b"ADAMS"``
     would be asked for as the five codes of its letters. Several values are a list or a tuple,
     each a text or a whole number, and another sequence is one value of the wrong kind, which
-    a packaged parameter and ``year`` refuse in the words they have for it. JSON holds no such
-    value, so the refusal is a Python caller's alone, and no route is mounted."""
+    ``year`` alone refuses in words of its own. JSON holds no such value, so the refusal is a
+    Python caller's alone, and no route is mounted."""
     with pytest.raises(InvalidRequestError) as info:
         tasks.count_data({key: value})
-    assert str(info.value).startswith(refusal)
+    assert str(info.value) == refusal
+    assert not respx_mock.calls
+
+
+# --- The kinds of a value (https://github.com/xippios/sdk-usda-nass/issues/160) ---
+
+OTHER_KINDS: dict[str, Any] = {
+    "none": None,
+    "float": 1.5,
+    "whole-float": 2012.0,
+    "bool": True,
+    "set": {"ADAMS"},
+    "frozenset": frozenset({"ADAMS"}),
+    "mapping": {"ADAMS": 1},
+    "decimal": Decimal("1.5"),
+    "time": time(15, 8),
+}
+"""Values of the kinds that ``Filters`` does not declare, each an input of the test, not an
+answer from Quick Stats. A call from Python alone can give one. ``None`` went out as an empty
+parameter, while ``meta.request`` left the filter out, a bool as ``true`` and each of the others
+as Python prints it."""
+
+
+@pytest.mark.parametrize("value", OTHER_KINDS.values(), ids=OTHER_KINDS)
+@pytest.mark.parametrize(
+    ("key", "in_a_list"),
+    [
+        ("county_name", False),
+        ("county_name", True),
+        ("state_alpha", False),
+        ("state_alpha", True),
+        ("county_name__LIKE", False),
+    ],
+    ids=["column", "column-list", "packaged", "packaged-list", "operator"],
+)
+def test_a_value_of_another_kind_is_refused_before_any_call(
+    respx_mock: respx.MockRouter, key: str, in_a_list: bool, value: Any
+) -> None:
+    """Each of the three tasks refuses a value that is no text, no whole number and no date, in
+    the same words on a column of a packaged list as on another, alone and behind a good value
+    of a list. No route is mounted."""
+    filters = {"commodity_desc": "CORN", key: ["VA", value] if in_a_list else value}
+    for call in (
+        lambda: tasks.count_data(filters),
+        lambda: tasks.get_data(filters),
+        lambda: tasks.list_param_values("class_desc", filters=filters),
+    ):
+        with pytest.raises(InvalidRequestError) as info:
+            call()
+        assert not isinstance(info.value, UnknownCode)
+        assert str(info.value) == no_value(key, value)
+        assert status_for(info.value) == 422
+    assert not respx_mock.calls
+
+
+@pytest.mark.parametrize("value", OTHER_KINDS.values(), ids=OTHER_KINDS)
+def test_a_value_of_another_kind_is_refused_on_every_column_with_every_operator(
+    value: Any,
+) -> None:
+    """Each of the 39 columns, bare and with each of the seven operators, refuses the kind
+    alike. ``year``, bare or with a comparison, keeps its own words, which name the one form
+    that it takes."""
+    for column in columns():
+        for operator in ("", *OPERATORS):
+            key = f"{column.column_label}__{operator}" if operator else column.column_label
+            a_year = column.column_label == "year" and "LIKE" not in operator
+            with pytest.raises(InvalidRequestError) as info:
+                validate_filters({key: value})
+            assert str(info.value) == (not_a_year if a_year else no_value)(key, value)
+
+
+def test_a_decimal_whose_text_is_a_year_is_refused_as_no_whole_number(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """``Decimal("2012")`` was sent for ``year``, since its text holds digits alone. It is
+    neither a text nor a whole number, as on every other column. No route is mounted."""
+    with pytest.raises(InvalidRequestError) as info:
+        tasks.count_data({"commodity_desc": "CORN", "year": cast(Any, Decimal("2012"))})
+    assert str(info.value) == no_value("year", Decimal("2012"))
+    assert not respx_mock.calls
+
+
+@pytest.mark.parametrize(
+    ("filters", "refusal"),
+    [
+        ({"county_name": None}, no_value("county_name", None)),
+        ({"commodity_desc": ["CORN", None]}, no_value("commodity_desc", None)),
+        ({"year": "20x2"}, not_a_year("year", "20x2")),
+        ({"year__GE": [2012]}, a_list_of_years("year__GE")),
+        ({"county_name__LIKE": ["A%"]}, a_list_on_an_operator("county_name__LIKE", "county_name")),
+        ({"county_name": []}, no_value_at_all("county_name")),
+    ],
+    ids=["kind", "kind-in-a-list", "year", "years", "several-under-an-operator", "no-value"],
+)
+def test_the_kinds_of_the_values_are_checked_before_the_first_packaged_list(
+    respx_mock: respx.MockRouter, filters: dict[str, Any], refusal: str
+) -> None:
+    """A refusal that needs no packaged list comes before the first value is checked against
+    one, so ``state_alpha=XX``, which stands first in the call, is not reached."""
+    with pytest.raises(InvalidRequestError) as info:
+        tasks.count_data({"state_alpha": "XX", **filters})
+    assert not isinstance(info.value, UnknownCode)
+    assert str(info.value) == refusal
     assert not respx_mock.calls
 
 
