@@ -3687,6 +3687,20 @@ def no_value(key: str, value: object) -> str:
     )
 
 
+def no_code(param: str, number: int | None = None) -> str:
+    """The refusal of ``number`` for a packaged parameter, or of an empty list for none, before a
+    request: core's words, then the pointer to the list and, for a number, the reason."""
+    packaged = PackagedList.load(PACKAGE, param)
+    takes = (
+        f"text codes of the packaged {param} list (fetched {packaged.fetched:%Y-%m-%d}), such as "
+        f"{packaged.records[0][param]}. Nothing was sent. list_param_values({param!r}) lists the "
+        "known values (over MCP, the tool usda_nass_list_param_values)."
+    )
+    if number is None:
+        return f"{param} lists no code: it takes one or more {takes}"
+    return f"{number} is not a text code: {param} takes the {takes} {WHY_REFUSED}"
+
+
 @pytest.mark.parametrize(
     ("key", "value", "refusal"),
     [
@@ -3811,9 +3825,9 @@ def test_a_decimal_whose_text_is_a_year_is_refused_as_no_whole_number(
         ({"year__GE": [2012]}, a_list_of_years("year__GE")),
         ({"county_name__LIKE": ["A%"]}, a_list_on_an_operator("county_name__LIKE", "county_name")),
         ({"county_name": []}, no_value_at_all("county_name")),
-        ({"commodity_desc": []}, "commodity_desc lists no code: "),
-        ({"commodity_desc": 11}, "11 is not a text code: commodity_desc takes the text codes"),
-        ({"commodity_desc": ["CORNN", 11]}, "11 is not a text code: commodity_desc takes"),
+        ({"commodity_desc": []}, no_code("commodity_desc")),
+        ({"commodity_desc": 11}, no_code("commodity_desc", 11)),
+        ({"commodity_desc": ["CORNN", 11]}, no_code("commodity_desc", 11)),
         ({"comodity_desc": "CORN"}, UNKNOWN_COLUMN),
         ({"state_alpha__IS": "VA"}, "'state_alpha__IS': unknown operator 'IS'; "),
         ({"state_alpha__NE": "VA"}, two_filters("state_alpha", "state_alpha__NE", "state_alpha")),
@@ -3841,7 +3855,9 @@ def test_a_refusal_that_needs_no_list_comes_before_the_first_look_up(
     its list. A refusal that needs no list of Quick Stats' comes before it in each of the three
     tasks, an empty list and a whole number for a second packaged parameter among them
     (https://github.com/xippios/sdk-usda-nass/issues/174), so that ``Nothing was sent.`` is
-    true. No route is mounted, so a request would fail loudly."""
+    true. These two are held to their last words, since the comparison with the packaged list
+    would refuse the number too, without the pointer to the list and the reason. No route is
+    mounted, so a request would fail loudly."""
     with pytest.raises(InvalidRequestError) as info:
         with_filters(task, {"state_alpha": "XX", **filters})
     assert not isinstance(info.value, UnknownCode)
