@@ -37,10 +37,11 @@ operators. A documented choice that a caller cannot make stands here with its pu
 
 What the package adds is the list of the columns that a filter can name, from the page of
 column definitions, the count before a query, the check of each filter against the packaged
-column table and lists before a request, and a split by year where one call cannot serve a
-range. It fixes no filter, ranks nothing and derives no figure for the caller: the thirteen
-tasks of 0.3.0 that fixed filters over `api_GET` left in 0.4.0, and the query of each stays
-one `get_data` call with the same filters.
+column table before a request and of its value against the packaged list, with a look-up in
+Quick Stats' own list for a value that the packaged one lacks, and a split by year where one
+call cannot serve a range. It fixes no filter, ranks nothing and derives no figure for the
+caller: the thirteen tasks of 0.3.0 that fixed filters over `api_GET` left in 0.4.0, and the
+query of each stays one `get_data` call with the same filters.
 
 ## Install
 
@@ -109,9 +110,9 @@ the years passed over, and `meta.vintage` stays `None`, since Quick Stats names 
 release. A year over 50,000 on its own still raises `QueryTooLarge` naming it, and the
 records come in year order. A split sums no yearly counts: `meta.total` stays `None` for a
 two-sided range, which Quick Stats counts as `year__GE` alone, and keeps upstream's count
-of the range for `year__GE` alone. A split costs up to two keyed calls per year. An answer
-of one `year` without records says in its note that Quick Stats counted none, the count it
-also gives a year not yet published.
+of the range for `year__GE` alone. A split costs up to two keyed calls per year, and looks
+a value up once for the whole range. An answer of one `year` without records says in its note
+that Quick Stats counted none, the count it also gives a year not yet published.
 
 Each record carries every column of Quick Stats under its upstream name; `value` stays
 the published string and `value_number` its parsed form, and so do `cv_percent` and
@@ -124,27 +125,30 @@ records that print it, and names a code that the glossary does not define.
 empty: Quick Stats publishes no release time and each row's `load_time` carries no zone,
 so nothing is read into it.
 
-Filters are Quick Stats column names, optionally suffixed with an operator (`__GE`,
-`__LE`, `__LIKE`, ...), mapped to values; `list_columns` lists the columns, and its
-description the seven operators. Quick Stats ignores unknown column names, so the
-package checks every key against its column table and raises `InvalidRequestError`,
-naming the closest valid names, before anything is sent; it checks the value of a
-packaged parameter (`commodity_desc`, `state_alpha`, `unit_desc`, ...) against its packaged
-list too and refuses an unknown one with `UnknownCode` before the call, `CORN` named for
-`CORNN`, since Quick Stats counts no records for it, and an integer for one with
-`InvalidRequestError`, since its list holds text. The value of a packaged parameter given
-with an operator, such as `commodity_desc__LIKE`, is not checked against its list, the way to
-a value newer than the list. One column takes one filter: two keys on one column, whatever
-their operators, are refused with `InvalidRequestError` before a call, those on `year` only
-where `get_data` does not split, as `## Scope` says. Quick Stats keeps one of two bounds on
-`year` and one of two on `week_ending` (`docs/upstream/OBSERVED.md`, "One bound on year a
-query" and "Two bounds on week_ending"), and every other pair is refused by the package's
-rule alone. A `year`, bare or with a
-comparison, takes a whole year, `2012` or `"2012"`: Quick Stats answers `year=20x2` with
-HTTP 500 and the page of an outage (`docs/upstream/OBSERVED.md`, "A malformed year: HTTP
-500"), which a caller cannot tell from an outage, so another value is refused with
-`InvalidRequestError` before a call. A key with `__` and no operator after it is
-refused as an unknown operator is.
+Filters are Quick Stats column names, optionally suffixed with an operator (`__GE`, `__LE`,
+`__LIKE`, ...), mapped to values; `list_columns` lists the columns, and its description the
+seven operators. Quick Stats ignores unknown column names, so the package checks every key
+against its column table and raises `InvalidRequestError`, naming the closest valid names,
+before anything is sent. It checks the value of a packaged parameter (`commodity_desc`,
+`state_alpha`, `unit_desc`, ...) against its packaged list too, since Quick Stats counts no
+records for a value it does not know. A value that the packaged list lacks is looked up in
+Quick Stats' own list, which the process keeps a day: one that Quick Stats added after the
+package was built is sent as given, and one that its own list lacks too is refused with
+`UnknownCode`, `CORN` named for `CORNN`, before any other request. So a mistyped value of a
+packaged parameter needs the key and costs one request for its list, and none again for a day.
+An integer for a packaged parameter is refused with `InvalidRequestError` before a call, since
+its list holds text, and every refusal that needs no list of Quick Stats' comes before the
+first look-up. The value of a packaged parameter given with an operator, such as
+`commodity_desc__LIKE`, is not checked against its list. One column takes one filter: two keys
+on one column, whatever their operators, are refused with `InvalidRequestError` before a call,
+those on `year` only where `get_data` does not split, as `## Scope` says. Quick Stats keeps one
+of two bounds on `year` and one of two on `week_ending` (`docs/upstream/OBSERVED.md`, "One
+bound on year a query" and "Two bounds on week_ending"), and every other pair is refused by the
+package's rule alone. A `year`, bare or with a comparison, takes a whole year, `2012` or
+`"2012"`: Quick Stats answers `year=20x2` with HTTP 500 and the page of an outage
+(`docs/upstream/OBSERVED.md`, "A malformed year: HTTP 500"), which a caller cannot tell from an
+outage, so another value is refused with `InvalidRequestError` before a call. A key with `__`
+and no operator after it is refused as an unknown operator is.
 
 A column without an operator, `year` apart, takes a list of values too,
 `{"state_alpha": ["VA", "IA"]}` for the records of either. Quick Stats does not document
@@ -187,7 +191,8 @@ note names the filters that narrow a query; it takes no `offset`, since a contin
 would send its count and its data again once an answer passes the cache's 8 MiB. `--http`
 serves streamable HTTP instead of stdio. `--split-years YEARS`, 1 to 20 and 11 by default,
 is the most years one `usda_nass_get_data` call with `split_by_year` splits into, at most
-23 keyed requests in 92 attempts at 11; the setting holds for the whole process.
+33 keyed requests in 132 attempts at 11, ten of them to look values up, one for each packaged
+list that lacks one; the setting holds for the whole process.
 
 ## Status
 

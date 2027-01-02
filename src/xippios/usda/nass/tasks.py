@@ -18,11 +18,18 @@ since core's ``main`` applies the option, and so does a host that serves
 ``option_defaults()``; a host that serves ``xippios.usda.nass.mcp.server`` without them
 keeps 20. The ceiling is process-wide: a Python or HTTP call made in the MCP server's
 process meets the MCP ceiling too.
+
+A filter's value that its packaged list lacks may be newer than the package, so the three tasks
+that take ``filters`` look it up in Quick Stats' own list (``_look_up_values``; conventions §5;
+sdk-core ADR-0074). Every check that sends nothing comes before the look-ups, and the look-ups
+before every other request of the call, so a refusal that says ``Nothing was sent.`` is true, and
+one that a task makes after them names the values looked up and the lists that hold them.
 """
 
 import re
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any
 
 from xippios.core import (
@@ -33,8 +40,10 @@ from xippios.core import (
     Result,
     ResultCap,
     ResultMeta,
+    UnknownCode,
     fetch_counted,
     fetch_periods,
+    names_codes,
     sync,
 )
 from xippios.core import QueryTooLarge as CoreQueryTooLarge
@@ -59,8 +68,11 @@ from xippios.usda.nass.params import (
     COLUMNS,
     PACKAGE,
     PACKAGED_PARAMS,
+    REASON,
     check_column,
+    codes,
     columns,
+    listed_by,
     validate_filters,
 )
 
@@ -108,8 +120,9 @@ Its cap keeps the default 64 KB, and its note names ``filters``, which narrow a 
 
 Its cap is paged (sdk-core ADR-0047): the tool takes core's ``offset``, the rows already
 shown, the task runs again and the note of a cut answer ends with the call for the next
-rows. A second run sends upstream nothing, since ten lists are packaged and the client
-keeps every list it fetches, with ``filters`` or without, for a day (ADR-0061, decision 9).
+rows. A second run sends upstream nothing, since ten lists are packaged, the client keeps
+every list it fetches, with ``filters`` or without, for a day, and core each list that a
+look-up of a filter's value read as long (ADR-0061, decision 9; ADR-0074, decision 1).
 ``get_data`` stays unpaged: a continuation would send its count and its data again, and its
 answer can pass the cache's bound. Its cap keeps the family's 200 rows or 64 KB, with a
 note of its own that names the filters that narrow a query, since the default note
@@ -123,8 +136,10 @@ SPLIT = Ceiling(
     mcp=MCP_SPLIT_YEARS,
     option="--split-years",
     help=(
-        f"usda_nass_get_data with split_by_year, up to two keyed calls a year, so "
-        f"{MCP_SPLIT_YEARS} years take at most {2 * MCP_SPLIT_YEARS + 1} calls"
+        "usda_nass_get_data with split_by_year, up to two keyed calls a year, one for the count "
+        f"of an open range and one for each of {len(PACKAGED_PARAMS)} lists that a value is "
+        f"looked up in, so {MCP_SPLIT_YEARS} years take at most "
+        f"{2 * MCP_SPLIT_YEARS + 1 + len(PACKAGED_PARAMS)} calls"
     ),
     source=SOURCE,
 )
@@ -185,13 +200,16 @@ def _one_year_note(year: object) -> str:
     return f"Quick Stats counted no record for year {year}, {_NOT_YET_PUBLISHED}."
 
 
+def _and(words: Sequence[str]) -> str:
+    """``a``, ``a and b`` or ``a, b and c``, for one word or more."""
+    return words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}"
+
+
 def _passed_over_note(years: Sequence[int]) -> str:
     """The note of a split that passed over ``years``, each counted 0, in year order."""
-    named = [str(year) for year in years]
-    joined = named[0] if len(named) == 1 else f"{', '.join(named[:-1])} and {named[-1]}"
     return (
-        f"split_by_year passed over {joined}, for which Quick Stats counted no record, "
-        f"{_NOT_YET_PUBLISHED}."
+        f"split_by_year passed over {_and([str(year) for year in years])}, for which Quick Stats "
+        f"counted no record, {_NOT_YET_PUBLISHED}."
     )
 
 
@@ -238,13 +256,106 @@ def _code_notes(records: Sequence[QuickStatsRecord]) -> list[str]:
     return [_code_note(code, counts) for code, counts in printed.items()]
 
 
+def _newer(checked: Filters) -> dict[str, list[str | int]]:
+    """Each packaged parameter of ``checked`` with its values that the packaged list lacks.
+
+    In the caller's order, a value given twice once. Core's ``check`` compares a value as its
+    ``look_up`` does and reads the packaged list alone, where ``name_of`` names a value that a
+    look-up of the call admitted too (sdk-core ADR-0074, decisions 3 and 4).
+    """
+    newer: dict[str, list[str | int]] = {}
+    for key, given in checked.items():
+        if key not in PACKAGED_PARAMS:
+            continue
+        for value in dict.fromkeys([given] if isinstance(given, str | int) else given):
+            try:
+                codes(key).check(key, value)
+            except UnknownCode:
+                newer.setdefault(key, []).append(value)
+    return newer
+
+
+def _looked_up(newer: Mapping[str, Sequence[str | int]]) -> str:
+    """What a refusal after the look-ups of ``newer`` says of them, a space behind it.
+
+    One sentence, ``"The call looked up state_alpha 'ZZ' in Quick Stats' own list of state_alpha
+    values (get_param_values), which holds it. "`` say, and an empty text for no look-up, so that
+    the refusal keeps its words. Core does not tell a task whether the call read a list or found
+    it kept from an earlier call, so the sentence says neither and is true of both (conventions
+    §5; https://github.com/xippios/sdk-usda-esr/issues/132).
+    """
+    asked = [f"{key} {value!r}" for key, values in newer.items() for value in values]
+    if not asked:
+        return ""
+    lists, hold = ("list", "holds") if len(newer) == 1 else ("lists", "hold")
+    return (
+        f"The call looked up {_and(asked)} in Quick Stats' own {lists} of {_and(list(newer))} "
+        f"values (get_param_values), which {hold} {'it' if len(asked) == 1 else 'them'}. "
+    )
+
+
+async def _served(param: str) -> Answer[list[dict[str, str]]]:
+    """The values that Quick Stats serves for ``param``, as records of one field.
+
+    Core's ``look_up`` reads a list's records, and the wrapper answers texts, so each stands
+    under its parameter's name, as ``scripts/refresh_reference.py`` packages it.
+    """
+    answer = await api.get_param_values(param)
+    return Answer([{param: value} for value in answer.payload], answer.retrieved_at)
+
+
+@names_codes(joined=codes(PACKAGED_PARAMS[0]))
+async def _look_up_values(checked: Filters, *, joined: None = None) -> Result[str]:
+    """Look up each value of a packaged parameter that its packaged list lacks.
+
+    Quick Stats counts no record for a value it does not know, the answer that a query without
+    data gets (``docs/upstream/OBSERVED.md``, "An unknown value counts 0"). Core's ``look_up``
+    reads the parameter's list with ``get_param_values``, one request, and keeps it a day for
+    the process. A value of that list goes on as the caller gave it, and one that the list lacks
+    too is refused (conventions §5; sdk-core ADR-0074). A value that the packaged list holds
+    sends nothing. A task awaits this after every check that sends nothing and before its own
+    requests.
+
+    It stands for ``names_codes``, which alone makes the look-ups of a call one. Outside a task
+    that it decorates, core takes each look-up for a call of its own, and the refusal of a
+    second list would say that nothing else was sent where the first list was read too. The
+    codes of the tasks stand inside ``filters``, a mapping that the decorator has no form for
+    (https://github.com/xippios/sdk-core/issues/641), so it decorates this helper over
+    ``joined``, a parameter that no call gives and that so names no code, and the helper
+    answers a ``Result``, as a decorated function has to.
+
+    Args:
+        checked: The filters as ``validate_filters`` returned them.
+        joined: Left out by every caller, for the decorator alone.
+
+    Returns:
+        The sentence of ``_looked_up``, which a refusal that the task makes after this names, or
+        an empty text where the packaged lists hold every value. An error that upstream answers
+        with names its own request alone, as ``classify`` words it.
+
+    Raises:
+        UnknownCode: Quick Stats' own list lacks a value too: the first such value in the
+            caller's order, with the day the list was read, every list that the call read, and
+            the closest values of that list, or ``list_param_values`` where none is close.
+        XippiosError: The request for a list failed.
+    """
+    newer = _newer(checked)
+    for key, values in newer.items():
+        await codes(key).look_up(
+            key, values, partial(_served, key), otherwise=listed_by(key), reason=REASON
+        )
+    return Result(data=_looked_up(newer), meta=_meta("get_param_values", {}, []))
+
+
 async def count_data_async(filters: Filters) -> Result[int]:
     """Count the Quick Stats records a set of filters would return, before fetching them.
 
     ``api_GET`` returns at most 50,000 records; check the count first and narrow the
     filters when it is higher. ``data`` is the count, and ``meta.total`` carries the
     same number. The client keeps a count for 300 seconds, so the same count within them
-    sends nothing, and ``get_data`` with the same filters reads it.
+    sends nothing, and ``get_data`` with the same filters reads it. One call sends at most 11
+    requests in 44 attempts, retries counted, up to ten to look up values that the packaged
+    lists lack.
 
     Args:
         filters: Quick Stats columns, optionally suffixed with an operator, mapped to
@@ -252,15 +363,16 @@ async def count_data_async(filters: Filters) -> Result[int]:
             an unknown column or operator raises ``InvalidRequestError`` naming it. A
             parameter ``list_param_values`` answers from packaged data (``commodity_desc``,
             ``state_alpha``, ``sector_desc``, ...), given without an operator, takes a
-            value of its list only, in any case, since Quick Stats ignores case
-            (``"va"`` counts what ``"VA"`` counts), and is sent as given; another raises
-            ``UnknownCode`` before anything is sent, naming the list, its fetch date and
-            the closest known values (``"CORNN"``: ``"CORN"``), or pointing at
-            ``list_param_values`` (the tool ``usda_nass_list_param_values``) when none is
-            close, and an integer for one raises ``InvalidRequestError`` before anything is
-            sent, since its list holds text. The value of a packaged parameter given with an
-            operator, ``commodity_desc__LIKE`` say, is not checked against its list, the way
-            to a value newer than the list. ``list_columns`` (the tool
+            value of its list, in any case, since Quick Stats ignores case (``"va"`` counts
+            what ``"VA"`` counts), and is sent as given. A value that the packaged list lacks
+            is looked up in Quick Stats' own list, one request, which is kept a day, and is
+            sent as given where that list holds it; one that it lacks too raises
+            ``UnknownCode``, naming the day that list was read and its closest values
+            (``"CORNN"``: ``"CORN"``), or pointing at ``list_param_values`` (the tool
+            ``usda_nass_list_param_values``) when none is close, and an integer for one raises
+            ``InvalidRequestError`` before anything is sent, since its list holds text. The
+            value of a packaged parameter given with an operator, ``commodity_desc__LIKE`` say,
+            is not checked against its list. ``list_columns`` (the tool
             ``usda_nass_list_columns``) lists every column with its definition. Columns are
             the What, Where and When dimensions, for example
             ``commodity_desc`` (``"CORN"``), ``statisticcat_desc`` (``"AREA PLANTED"``),
@@ -287,6 +399,7 @@ async def count_data_async(filters: Filters) -> Result[int]:
             sent.
     """
     checked = validate_filters(filters)
+    await _look_up_values(checked)
     answer = await api.get_counts(checked)
     count = answer.payload.count
     return Result(data=count, meta=_meta("get_counts", checked, [answer.retrieved_at], total=count))
@@ -314,8 +427,12 @@ def _years(filters: Filters) -> range:
 
     Raises:
         InvalidRequestError: The year filters are none of the three bounded forms, a
-            ``year__GE`` or ``year__LE`` is past the current UTC year, or the range holds
-            no year; before any request, so each refusal says that nothing was sent.
+            ``year__GE`` or ``year__LE`` is past the current UTC year, the range holds no
+            year, or a two-sided range, which is always split, holds more than ``SPLIT.value``
+            years, the most one call splits into (conventions §4), which core calls the
+            ceiling set for this process below ``SPLIT_CEILING``, naming the MCP server's
+            default and ``--split-years``. Each comes before any request, the look-ups
+            included, and says that nothing was sent.
     """
     now = datetime.now(UTC).year
     keys = sorted(key for key in filters if _is_year(key))
@@ -345,17 +462,26 @@ def _years(filters: Filters) -> range:
             "Nothing was sent.",
             source=SOURCE,
         )
-    return range(first, last + 1)
+    years = range(first, last + 1)
+    if "year__LE" in keys:
+        start = last - min(len(years), SPLIT.value) + 1
+        SPLIT.check(
+            len(years),
+            asked=f"split_by_year from {first} to {last}",
+            advice=f"Give a shorter range, e.g. year__GE={start} with year__LE={last}.",
+        )
+    return years
 
 
-def _refuse_after_the_count(years: range) -> None:
+def _refuse_after_the_count(years: range, looked_up: str) -> None:
     """Refuse a split of ``year__GE`` alone over the ceiling, after its count of the range.
 
     Core's ``SPLIT.check`` says that nothing was sent, which holds before any request of the
     call, as for a two-sided range; ``year__GE`` alone is counted first and split only over
     the limit, so its refusal is worded here and says what was sent in place of that
-    sentence: the count of the range, and no yearly count or fetch (conventions §4 and §5;
-    sdk-core ADR-0054, amendment 2026-11-22).
+    sentence: the count of the range, behind ``looked_up``, the sentence on the call's
+    look-ups, and no yearly count or fetch (conventions §4 and §5; sdk-core ADR-0054,
+    amendment 2026-11-22).
 
     Raises:
         InvalidRequestError: ``years`` holds more than ``SPLIT.value`` years.
@@ -371,9 +497,9 @@ def _refuse_after_the_count(years: range) -> None:
             f"default; {SPLIT.option} raises it, up to {SPLIT.most})"
         )
     raise InvalidRequestError(
-        f"{bound}; the years run from {first} to {last}, {len(years)} years. The count of "
-        f"year__GE={first} was sent, and no year was counted or fetched. Give a shorter "
-        f"range, e.g. year__GE={last - ceiling + 1} with year__LE={last}.",
+        f"{bound}; the years run from {first} to {last}, {len(years)} years. {looked_up}The "
+        f"count of year__GE={first} was sent, and no year was counted or fetched. Give a "
+        f"shorter range, e.g. year__GE={last - ceiling + 1} with year__LE={last}.",
         source=SOURCE,
     )
 
@@ -383,6 +509,7 @@ async def _split_by_year(
     years: range,
     request: dict[str, Any],
     *,
+    looked_up: str,
     first_count: int | None = None,
     retrieved: Sequence[datetime] = (),
 ) -> Result[list[QuickStatsRecord]]:
@@ -402,30 +529,23 @@ async def _split_by_year(
         filters: The checked filters, their year filters among them.
         years: The years to split into, from ``_years``.
         request: What ``meta.request`` records.
+        looked_up: What ``_look_up_values`` answered, which a refusal made here names.
         first_count: Upstream's count of ``year__GE`` alone, where the range was counted
             first and is over the limit, so its refusal over the ceiling comes after that
-            count; ``None`` for a two-sided range, refused by core's check before any
-            request.
+            count; ``None`` for a two-sided range, whose ceiling ``_years`` checked before
+            any request.
         retrieved: The ``retrieved_at`` of the answers read before the split, the first
             count's.
 
     Raises:
-        InvalidRequestError: ``years`` holds more than ``SPLIT.value`` years, the most one
-            call splits into (conventions §4); raised before the first yearly count.
-            Below ``SPLIT_CEILING`` the refusal calls it the ceiling set for this process
-            and names the MCP server's default and ``--split-years``.
+        InvalidRequestError: The years of ``year__GE`` alone are more than ``SPLIT.value``,
+            the most one call splits into (conventions §4); raised before the first yearly
+            count. Below ``SPLIT_CEILING`` the refusal calls it the ceiling set for this
+            process and names the MCP server's default and ``--split-years``.
         QueryTooLarge: A year alone is over the limit.
     """
     if first_count is not None:
-        _refuse_after_the_count(years)
-    else:
-        first, last = years[0], years[-1]
-        start = last - min(len(years), SPLIT.value) + 1
-        SPLIT.check(
-            len(years),
-            asked=f"split_by_year from {first} to {last}",
-            advice=f"Give a shorter range, e.g. year__GE={start} with year__LE={last}.",
-        )
+        _refuse_after_the_count(years, looked_up)
     rest = {key: value for key, value in filters.items() if not _is_year(key)}
     answered = list(retrieved)
 
@@ -436,7 +556,7 @@ async def _split_by_year(
         answer = await api.get_counts(chunk(year))
         answered.append(answer.retrieved_at)
         if answer.payload.count > RECORD_LIMIT:
-            raise QueryTooLarge(answer.payload.count, year=year)
+            raise QueryTooLarge(answer.payload.count, year=year, looked_up=looked_up)
         return answer.payload.count
 
     async def fetch(year: int) -> list[QuickStatsRecord]:
@@ -461,27 +581,28 @@ async def get_data_async(
     """Fetch published Quick Stats estimates for a set of filters, up to 50,000 records a call.
 
     Counts the records first: a count of 0 returns an empty result without a second call,
-    and a count above 50,000 raises ``QueryTooLarge`` with the count and a hint before
-    anything is fetched. For one ``year``, a zero may be a year without records or one not
-    yet published: Quick Stats names no release. ``meta.notes`` says so. ``meta.total`` is
-    the count ``count_data`` reported; a split sums no yearly counts into it and notes the
-    years it passed over. Each record carries every Quick Stats column, ``value`` as printed
-    (``"510,000"`` or a code such as ``"(D)"``) beside ``value_number``, and ``meta.notes``
-    says what each code means. One call sends at most 2 requests in 8 attempts, retries
-    counted; ``split_by_year``, which fetches a range year by year, at most 23 requests in 92
-    attempts at the MCP server's 11 years and 41 requests in 164 attempts at the 20 years of
+    and a count above 50,000 raises ``QueryTooLarge`` with the count and a hint before any
+    fetch. For one ``year``, a zero may be a year without records or one not yet published:
+    Quick Stats names no release. ``meta.notes`` says so. ``meta.total`` is the count
+    ``count_data`` reported; a split sums no yearly counts into it and notes the years it
+    passed over. Each record carries every column, ``value`` as printed (``"510,000"`` or a
+    code such as ``"(D)"``) beside ``value_number``, and ``meta.notes`` says what each
+    code means. One call sends at most 12 requests in 48 attempts, retries counted, up to ten to
+    look up values that the packaged lists lack; ``split_by_year``, which fetches a range year
+    by year, at most 33 in 132 at the MCP server's 11 years and 51 in 204 at the 20 years of
     Python and HTTP.
 
     Args:
         filters: Quick Stats columns, optionally suffixed with an operator, mapped to
-            values; the same shape and the same checks as for ``count_data``: an
-            unknown value of a packaged parameter, ``commodity_desc`` among them, raises
-            ``UnknownCode`` naming the list, its fetch date and the closest known values,
-            or pointing at ``list_param_values`` (the tool ``usda_nass_list_param_values``)
-            when none is close, and an integer for one raises ``InvalidRequestError``,
-            since its list holds text; the value of a packaged parameter given with an
-            operator, ``commodity_desc__LIKE`` say, is not checked against its list, the
-            way to a value newer than the list. A column without an operator, ``year``
+            values; the same shape and the same checks as for ``count_data``: a value of
+            a packaged parameter, ``commodity_desc`` among them, that the packaged list
+            lacks is looked up in Quick Stats' own list, one request, which is kept a day,
+            and one that it lacks too raises ``UnknownCode`` naming the day that list was
+            read and its closest values, or pointing at ``list_param_values`` (the tool
+            ``usda_nass_list_param_values``) when none is close, and an integer for one
+            raises ``InvalidRequestError``, since its list holds text; the value of a
+            packaged parameter given with an operator, ``commodity_desc__LIKE`` say, is not
+            checked against its list. A column without an operator, ``year``
             apart, takes a list of values too, ``{"state_alpha": ["VA", "IA"]}`` for the
             records of either. Quick Stats does not document this: recordings of two values
             show it for ``state_alpha`` and for ``commodity_desc``, and a list on another
@@ -524,18 +645,20 @@ async def get_data_async(
             no release. ``meta.total`` is ``None`` for a two-sided range, which Quick Stats
             counts as ``year__GE`` alone, and upstream's count of the range for
             ``year__GE`` alone. Cost: up to two keyed requests per year, plus the first
-            count for ``year__GE`` alone, paced at 30 a minute, so 20 years take about 80
+            count for ``year__GE`` alone and the look-ups of values that the packaged lists
+            lack, which no year repeats, paced at 30 a minute, so 20 years take about 80
             seconds. ``meta.request`` carries ``split_by_year`` beside the filters.
             ``False``, the default, never splits.
     """
     checked = validate_filters(filters, split_by_year=split_by_year)
     years = _years(checked) if split_by_year else None
+    looked_up = (await _look_up_values(checked)).data
     request: dict[str, Any] = {**checked, "split_by_year": True} if split_by_year else checked
     if years is not None and "year__LE" in checked:
         # Two-sided: Quick Stats keeps one bound on year per query and would count the
         # range as year__GE alone (docs/upstream/OBSERVED.md, "One bound on year a query"),
         # so it is split without that count.
-        return await _split_by_year(checked, years, request)
+        return await _split_by_year(checked, years, request, looked_up=looked_up)
     retrieved: list[datetime] = []
 
     async def count() -> int:
@@ -556,11 +679,16 @@ async def get_data_async(
         if refused.count is None:  # upstream's HTTP 413 from the data request, as raised
             raise
         if years is None:
-            raise QueryTooLarge(refused.count) from None
+            raise QueryTooLarge(refused.count, looked_up=looked_up) from None
         if "year" in checked:  # one year, already counted: alone over the limit
-            raise QueryTooLarge(refused.count, year=years[0]) from None
+            raise QueryTooLarge(refused.count, year=years[0], looked_up=looked_up) from None
         return await _split_by_year(
-            checked, years, request, first_count=refused.count, retrieved=retrieved
+            checked,
+            years,
+            request,
+            looked_up=looked_up,
+            first_count=refused.count,
+            retrieved=retrieved,
         )
     # One year without records: Quick Stats names no release, so the note says what its
     # count of 0 may also mean (https://github.com/xippios/sdk-usda-esr/issues/88).
@@ -608,7 +736,8 @@ async def list_param_values_async(
     ``freq_desc``, ``state_alpha``, ``statisticcat_desc``, ``unit_desc``, ``domain_desc``.
     Every other parameter, and every one with ``filters``, is fetched live and kept for a day
     in this process, so a repeated lookup sends nothing; ``meta.retrieved_at`` is the time
-    the cached answer was fetched.
+    the cached answer was fetched. One call sends at most 11 requests in 44 attempts, retries
+    counted, up to ten to look up values of ``filters`` that the packaged lists lack.
 
     Args:
         param: A Quick Stats column name, e.g. ``"commodity_desc"`` or ``"unit_desc"``
@@ -618,7 +747,7 @@ async def list_param_values_async(
             anything is sent, naming the closest columns.
         filters: Quick Stats columns, optionally suffixed with an operator, mapped to
             values, as ``count_data`` (the tool ``usda_nass_count_data``) takes them and
-            checked as it checks them before anything is sent, e.g.
+            checked as it checks them, a value that a packaged list lacks looked up, e.g.
             ``{"commodity_desc": "CATTLE"}`` with ``param`` ``"class_desc"`` for the classes
             of cattle, or ``{"state_alpha": "TX"}`` with ``"county_name"`` for the counties
             of Texas. The answer lists the values that Quick Stats gives beside them, the
@@ -632,6 +761,7 @@ async def list_param_values_async(
     check_column(param)
     if filters:
         checked = validate_filters(filters)
+        await _look_up_values(checked)
         answer = await api.get_param_values(param, checked)
         return Result(data=answer.payload, meta=_list_meta({"param": param, **checked}, answer))
     if param in PACKAGED_PARAMS:
