@@ -1,9 +1,9 @@
 # Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
-_commit: v0.5.0
+_commit: v0.5.1
 _src_path: https://github.com/xippios/sdk-template.git
 api_key_env: NASS_API_KEY
 core_git_ref: ''
-core_version: 0.5.0
+core_version: 0.5.6
 has_files: false
 has_reference_data: true
 import_path: usda.nass

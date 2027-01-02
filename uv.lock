@@ -1517,10 +1517,10 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "xippios-core", specifier = "~=0.5.0" },
-    { name = "xippios-core", extras = ["http"], marker = "extra == 'http'", specifier = "~=0.5.0" },
-    { name = "xippios-core", extras = ["mcp"], marker = "extra == 'mcp'", specifier = "~=0.5.0" },
-    { name = "xippios-core", extras = ["testing"], marker = "extra == 'testing'", specifier = "~=0.5.0" },
+    { name = "xippios-core", specifier = "~=0.5.6" },
+    { name = "xippios-core", extras = ["http"], marker = "extra == 'http'", specifier = "~=0.5.6" },
+    { name = "xippios-core", extras = ["mcp"], marker = "extra == 'mcp'", specifier = "~=0.5.6" },
+    { name = "xippios-core", extras = ["testing"], marker = "extra == 'testing'", specifier = "~=0.5.6" },
 ]
 provides-extras = ["mcp", "http", "testing"]
 
