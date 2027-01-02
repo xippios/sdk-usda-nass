@@ -48,9 +48,17 @@ checklist, https://github.com/xippios/sdk-core/blob/main/docs/review-checklist.m
    `uv run pytest -m live --tb=short --assert=plain`, so that a failure shows before the
    dispatch spends a run. After the live tests, xippios-core's testing plugin prints the
    requests they sent in one line, `requests sent by the live run: <n>`, in the log of the
-   pytest step of `live.yml` as in a run here. The release cites that count of the run it
-   names, and counts as its live calls the requests of every run it dispatched or ran
-   here, their lines added up.
+   pytest step of `live.yml` as in a run here. A run of `live.yml` whose runner the
+   upstream's gateway refused skips that step and lacks the line. It is no live evidence,
+   though its job `live` ends green, and the run that its job `restart` started is the one
+   to read (`README.md`, Workflows). The line leaves out the requests by which the job
+   `live` asks before the tests whether the upstream admits its runner, one for each address
+   and try. The step before the pytest step logs each of them as one line,
+   `<address>: <status> <content type>`, with the status `000` and no type where no answer
+   came, and only the lines of that form count, not an error that `curl` or an import writes
+   beside them. The release cites the count of the run it names, those requests added, and
+   counts as its live calls the requests of every run it dispatched or ran here, and of each
+   that `restart` started from one of them, added up the same way.
 4. **SemVer**, by conventions §12: an adoption of a core minor is a breaking
    change, whatever else the release brings, and its fragment is `breaking`. Read the
    fragments under `changelog/` and what `## [Unreleased]` holds, which

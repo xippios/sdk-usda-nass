@@ -4,6 +4,9 @@ on:
   schedule:
     - cron: "51 1 * * *"
   workflow_dispatch:
+    inputs:
+      try:
+        description: Left empty by hand. A run that starts the workflow again counts the tries here.
 
 permissions:
   contents: read
@@ -13,6 +16,8 @@ jobs:
     name: live
     if: vars.WORKFLOW_LIVE != 'off'
     runs-on: ubuntu-latest
+    outputs:
+      refused: ${{ steps.ask.outputs.refused }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -21,7 +26,74 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --all-extras --frozen
-      - run: uv run pytest -m live --tb=short --assert=plain
+      - id: ask
+        run: |
+          uv run --no-sync python - xippios.usda.nass <<'EOF' > "$RUNNER_TEMP/addresses" || true
+          import importlib
+          import sys
+          from importlib import metadata
+
+
+          def family_agent(package):
+              name = package.replace(".", "-").replace("_", "-")
+              try:
+                  version = metadata.version(name)
+              except metadata.PackageNotFoundError:
+                  version = "0.0.0"
+              return f"{name}/{version} (+https://github.com/xippios)"
+
+
+          asked = set()
+          for package in sys.argv[1:]:
+              try:
+                  client = importlib.import_module(f"{package}._client")
+              except Exception as error:
+                  print(f"{package}: {error!r}", file=sys.stderr)
+                  continue
+              address = getattr(client, "BASE_URL", None)
+              config = getattr(client, "config", None)
+              agent = getattr(config, "user_agent", None) or family_agent(package)
+              if address and address not in asked:
+                  asked.add(address)
+                  print(address, agent, sep="\t")
+          EOF
+          while IFS=$'\t' read -r address agent; do
+            answer="$(curl --silent --show-error --output /dev/null --max-time 30 \
+              --user-agent "$agent" --write-out '%{http_code} %{content_type}' "$address")" || true
+            echo "$address: $answer"
+            case "${answer,,}" in
+              "403 text/html" | "403 text/html;"* | "403 text/html "*)
+                echo "refused=true" >> "$GITHUB_OUTPUT"
+                break
+                ;;
+            esac
+          done < "$RUNNER_TEMP/addresses"
+      - if: steps.ask.outputs.refused != 'true'
+        run: uv run pytest -m live --tb=short --assert=plain
         env:
           XIPPIOS_LIVE_TESTS: "1"
           NASS_API_KEY: ${{ secrets.NASS_API_KEY }}
+  restart:
+    name: restart
+    needs: live
+    if: needs.live.outputs.refused == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - run: |
+          try="${TRY:-1}"
+          case "$try" in
+            1 | 2)
+              echo "runner refused by the upstream's gateway, starting again ($try of 3)"
+              gh workflow run live.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" \
+                --raw-field "try=$((try + 1))"
+              ;;
+            *)
+              echo "refused three times in a row by the upstream's gateway"
+              exit 1
+              ;;
+          esac
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRY: ${{ inputs.try }}

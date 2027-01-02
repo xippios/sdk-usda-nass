@@ -18,13 +18,13 @@ classifiers = [
   "Typing :: Typed",
 ]
 dependencies = [
-  "xippios-core~=0.5.0",
+  "xippios-core~=0.5.6",
 ]
 
 [project.optional-dependencies]
-mcp = ["xippios-core[mcp]~=0.5.0"]
-http = ["xippios-core[http]~=0.5.0"]
-testing = ["xippios-core[testing]~=0.5.0"]
+mcp = ["xippios-core[mcp]~=0.5.6"]
+http = ["xippios-core[http]~=0.5.6"]
+testing = ["xippios-core[testing]~=0.5.6"]
 
 [project.scripts]
 # The servers' entry points, the template's; a script of the package's own goes after them.
