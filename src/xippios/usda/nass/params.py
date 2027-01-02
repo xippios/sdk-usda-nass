@@ -310,11 +310,13 @@ def _check_year(key: str, value: object) -> None:
 def _check_is_a_code(key: str, values: Sequence[str | int]) -> None:
     """Refuse an empty list and a whole number for a packaged parameter, in core's words.
 
-    Every packaged list holds text, so neither can name a value of one. Core's ``look_up``
-    refuses both too, but a call awaits one look-up for each packaged parameter, and an
-    earlier one may have read its list by then, so they are refused here, with nothing sent
-    (https://github.com/xippios/sdk-usda-nass/issues/174). A text that the packaged list lacks
-    is left to the look-up.
+    Every packaged list holds text, so neither can name a value of one, and both are refused
+    here, before the first look-up (https://github.com/xippios/sdk-usda-nass/issues/174). An
+    empty list holds no value to look up, so no later check would meet it, and the query would
+    go out without a filter on its column. A whole number would be refused before the first
+    look-up too, where ``tasks._newer`` compares it with the packaged list, but without the
+    pointer to ``list_param_values`` and the reason that it is given here. A text that the
+    packaged list lacks is left to the look-up.
     """
     if key not in PACKAGED_PARAMS:
         return
