@@ -14,6 +14,8 @@ provenance.
 
 import functools
 from collections.abc import Mapping, Sequence
+from datetime import date
+from numbers import Integral
 
 from xippios.core import InvalidRequestError, PackagedCodes, PackagedList, closest
 
@@ -241,13 +243,20 @@ def _check_takes_a_list(key: str, column: str, operator: str) -> None:
 
 
 def _one_value(key: str, value: str | int | Sequence[str | int]) -> str | int:
-    """``value`` as given, or the refusal of a sequence that is no text.
+    """``value`` as given, or the refusal of a kind that is no text, whole number or date.
 
-    Python counts ``bytes`` and a ``range`` among the sequences of integers, as the type of
-    ``Filters`` does, so ``b"ADAMS"`` is refused here rather than sent as the codes of its
-    letters. Several values are a list or a tuple, which ``validate_filters`` takes apart.
+    Another kind would go out as its Python text, a set as ``{'ADAMS'}`` say, and ``None`` as
+    an empty parameter that ``meta.request`` leaves out, so the answer's record would not show
+    what was asked (https://github.com/xippios/sdk-usda-nass/issues/160). A bool is an integer
+    to Python, so it is named first. ``Integral`` holds the whole numbers of other libraries
+    beside ``int``, sent in digits alike. A date, outside the type of ``Filters``, is sent as
+    ``YYYY-MM-DD``, the form in which Quick Stats was seen to read a bound on ``load_time``
+    (``docs/upstream/OBSERVED.md``, "A bound on load_time holds"). A ``datetime`` is a date to
+    Python and the type of a record's ``load_time``; it is sent as ``YYYY-MM-DD HH:MM:SS``,
+    a form that no recording shows Quick Stats reading. Several values are a list or a tuple,
+    which ``_values`` takes apart.
     """
-    if isinstance(value, Sequence) and not isinstance(value, str):
+    if isinstance(value, bool) or not isinstance(value, str | Integral | date):
         raise InvalidRequestError(
             f"{key}={value!r} is not a text or a whole number. Nothing was sent. Give a text "
             "or a whole number, or for a column without an operator, year apart, a list of "
@@ -275,6 +284,29 @@ def _check_year(key: str, value: object) -> None:
         )
 
 
+def _values(key: str, value: str | int | Sequence[str | int]) -> str | int | list[str | int]:
+    """What ``key`` is given, each value unchanged and several a list of the package's own.
+
+    Every refusal that no packaged list is read for is raised here: a list that the key does
+    not take or that holds no value, a ``year`` that is no whole year and a value of another
+    kind. An empty list for a packaged parameter passes to core's check, which refuses it and
+    names what its packaged list holds.
+    """
+    column, _, operator = key.partition("__")
+    if isinstance(value, list | tuple):
+        _check_takes_a_list(key, column, operator)
+        if not value and key not in PACKAGED_PARAMS:
+            raise InvalidRequestError(
+                f"{key!r} is given an empty list, which names no value. Nothing was sent. Give "
+                f"one value or more, or leave {key!r} out to get every value of the column.",
+                source=SOURCE,
+            )
+        return [_one_value(key, one) for one in value]
+    if column == _YEAR and operator in _COMPARISONS:
+        _check_year(key, value)
+    return _one_value(key, value)
+
+
 def validate_filters(
     filters: Filters, *, split_by_year: bool = False
 ) -> dict[str, str | int | list[str | int]]:
@@ -295,17 +327,20 @@ def validate_filters(
     Quick Stats does with them.
     The value of a bare key that names a packaged parameter (``PACKAGED_PARAMS``) must be in
     its packaged list, compared without regard to case as Quick Stats compares it, and the
-    value of ``year``, bare or with a comparison, must be a whole year; a key with another
-    operator is checked as a key only, which is the way to a value newer than its packaged
-    list, ``commodity_desc__LIKE`` for a new commodity say. A bare key but ``year`` takes a
-    list of values, each checked as a single one is, since Quick Stats reads a parameter
-    given twice as alternatives ("A column given twice"); the recordings give
-    ``state_alpha`` and ``commodity_desc`` two values each, so a list on another column or of
-    more values rests on the same reading. A list under a key with an operator, one on
-    ``year`` and an empty one, which would send no filter on its column, are refused. A tuple
-    is taken as a list is, and another sequence, ``bytes`` or a ``range``, is refused. Every
-    value is sent as given. The keys are checked first, then the columns, then the values,
-    each in the caller's order.
+    value of ``year``, bare or with a comparison, must be a whole year; the value under a key
+    with another operator is checked for its kind and against no list, which is the way to a
+    value newer than its packaged list, ``commodity_desc__LIKE`` for a new commodity say. A
+    bare key but ``year`` takes a list of values, each checked as a single one is, since Quick
+    Stats reads a parameter given twice as alternatives ("A column given twice"); the
+    recordings give ``state_alpha`` and ``commodity_desc`` two values each, so a list on
+    another column or of more values rests on the same reading. A list under a key with an
+    operator, one on ``year`` and an empty one, which would send no filter on its column, are
+    refused. A tuple is taken as a list is. A value, alone or in a list, is a text or a whole
+    number: ``None``, a float, a bool, a set and every other kind, ``bytes`` and a ``range``
+    among them, are refused, and beside the two only a date passes, sent as ``YYYY-MM-DD``,
+    such as a bound on ``load_time``. Every value is sent as given. The keys are checked
+    first, then the columns, then the kind of each value with the lists and the years, and
+    then the packaged lists, each in the caller's order.
 
     Args:
         filters: The query parameters as the caller gave them.
@@ -322,11 +357,11 @@ def validate_filters(
             names the first problem (conventions §5); when the keys are known, for the first
             key on a column that an earlier key names, with what Quick Stats does with two
             bounds and, for ``year``, ``split_by_year``; when the columns are, for a list
-            that the key does not take or that holds no value, a value that is a sequence
-            other than a text, a ``year`` that is no whole year, or a packaged parameter given
-            an integer, since every packaged list holds text: core's check names the text
-            codes to pass.
-        UnknownCode: When the keys and the columns are known, for the first value of a
+            that the key does not take or that holds no value, a value that is no text, no
+            whole number and no date, or a ``year`` that is no whole year; when none of these
+            is given, for a packaged parameter given an empty list or an integer, since every
+            packaged list holds text: core's check names the text codes to pass.
+        UnknownCode: When no value is refused for its kind, for the first value of a
             packaged parameter, alone or in a list, that its packaged list lacks, naming the
             list, its fetch date, that nothing was sent and the closest known values, or
             pointing at ``list_param_values`` (the MCP tool ``usda_nass_list_param_values``)
@@ -336,14 +371,9 @@ def validate_filters(
     for key in filters:
         _check_key(key, known)
     _check_one_a_column(filters, split_by_year=split_by_year)
-    checked: dict[str, str | int | list[str | int]] = {}
-    for key, value in filters.items():
-        column, _, operator = key.partition("__")
-        if isinstance(value, list | tuple):
-            _check_takes_a_list(key, column, operator)
-        if column == _YEAR and operator in _COMPARISONS:
-            _check_year(key, value)
-        elif key in PACKAGED_PARAMS:
+    checked = {key: _values(key, value) for key, value in filters.items()}
+    for key, value in checked.items():
+        if key in PACKAGED_PARAMS:
             # The caller's spelling is sent; the refusal names the closest known values in
             # their canonical spelling, or points at the list's lookup when none is close.
             codes(key).check(
@@ -354,15 +384,5 @@ def validate_filters(
                     "usda_nass_list_param_values)."
                 ),
                 reason=_REASON,
-            )
-        if not isinstance(value, list | tuple):
-            checked[key] = _one_value(key, value)
-        elif value:
-            checked[key] = [_one_value(key, one) for one in value]
-        else:  # an empty list for a packaged parameter met core's refusal above
-            raise InvalidRequestError(
-                f"{key!r} is given an empty list, which names no value. Nothing was sent. Give "
-                f"one value or more, or leave {key!r} out to get every value of the column.",
-                source=SOURCE,
             )
     return checked

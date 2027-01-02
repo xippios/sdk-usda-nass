@@ -274,15 +274,17 @@ async def count_data_async(filters: Filters) -> Result[int]:
             values show it for ``state_alpha`` and for ``commodity_desc``, and a list on
             another column or of more values rests on the same reading. Each value is
             checked as a single one is. A list under a key with an operator or on ``year``,
-            and an empty list, raise ``InvalidRequestError`` before anything is sent. One
-            column takes one filter: two, such as ``year__GE`` with ``year__LE``, raise
-            ``InvalidRequestError`` before anything is sent; ``get_data`` with
-            ``split_by_year`` fetches a range of years year by year, or count each year with
-            ``year`` alone. Quick Stats keeps one of two bounds on ``year`` and on
-            ``week_ending`` and would count another range, and every other pair is refused
-            by the package's rule alone. ``year``, bare or with ``__LE``, ``__LT``,
-            ``__GT``, ``__GE`` or ``__NE``, takes a whole year, ``2012`` or ``"2012"``, and
-            another value raises ``InvalidRequestError`` before anything is sent.
+            and an empty list, raise ``InvalidRequestError`` before anything is sent, and so
+            does a value from Python, alone or in a list, that is no text, no whole number
+            and no date: ``None``, a float, a bool or a set say. One column takes one filter:
+            two, such as ``year__GE`` with ``year__LE``, raise ``InvalidRequestError`` before
+            anything is sent; ``get_data`` with ``split_by_year`` fetches a range of years year
+            by year, or count each year with ``year`` alone. Quick Stats keeps one of two bounds
+            on ``year`` and on ``week_ending`` and would count another range, and every other
+            pair is refused by the package's rule alone. ``year``, bare or with ``__LE``,
+            ``__LT``, ``__GT``, ``__GE`` or ``__NE``, takes a whole year, ``2012`` or
+            ``"2012"``, and another value raises ``InvalidRequestError`` before anything is
+            sent.
     """
     checked = validate_filters(filters)
     answer = await api.get_counts(checked)
@@ -492,7 +494,8 @@ async def get_data_async(
             them itself, so a two-sided year range is served only by ``split_by_year``.
             Quick Stats keeps one of two bounds on ``year`` and on ``week_ending``, and
             every other pair is refused by the package's rule alone. A ``year`` that is no
-            whole year raises it too.
+            whole year raises it too, and so does a value from Python that is no text, no
+            whole number and no date.
         split_by_year: ``True`` fetches the years one at a time where one call cannot serve
             them, splitting one call into at most 20 years in Python and over HTTP and 11
             by default on the MCP server, whose ``--split-years`` sets 1 to 20. The filters
@@ -622,7 +625,9 @@ async def list_param_values_async(
             empty list where no record matches, and ``meta.request`` holds them beside
             ``param``. A column takes a list of values as for ``count_data``,
             ``{"state_alpha": ["VA", "IA"]}``, though no recording shows what Quick Stats
-            lists beside one. ``None``, the default, or an empty mapping lists every value.
+            lists beside one, and a value from Python that is no text, no whole number and
+            no date raises ``InvalidRequestError`` as there. ``None``, the default, or an
+            empty mapping lists every value.
     """
     check_column(param)
     if filters:

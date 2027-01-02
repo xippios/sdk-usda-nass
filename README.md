@@ -155,6 +155,11 @@ parameter once for each. A list on `year` or under a key with an operator, and a
 are refused with `InvalidRequestError` before a call: for several years, make one call for
 each or fetch a range with `split_by_year`.
 
+A value is a text or a whole number. From Python, a value of another kind, `None`, a float, a
+bool or a set say, is refused with `InvalidRequestError` before a call, alone or in a list and
+on every column, with an operator or without. A `datetime.date` passes, under `load_time__GE`
+say, and is sent as `YYYY-MM-DD`.
+
 ## MCP
 
 ```json
