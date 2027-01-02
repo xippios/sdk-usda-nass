@@ -1,6 +1,8 @@
 """Replay tests on recorded fixtures, at least one per task (conventions §10).
 
-``/add-endpoint`` and ``/record-fixture`` add them.
+``/add-endpoint`` and ``/record-fixture`` add them. Where a value is looked up, ``serve_lists``
+serves each packaged list as Quick Stats' own, with the newer values that a test names behind
+it: no recording shows Quick Stats listing one that the package lacks.
 """
 
 import argparse
@@ -9,7 +11,7 @@ import json
 import re
 import sys
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from enum import Enum
@@ -74,6 +76,30 @@ EXAMPLE_FILTERS: dict[str, str | int] = {
     "year__GE": 2012,
     "state_alpha": "VA",
 }
+
+
+def serve_lists(
+    respx_mock: respx.MockRouter, newer: Mapping[str, Sequence[str]] | None = None
+) -> respx.Route:
+    """Serve Quick Stats' own list of a packaged parameter, for the look-up of a value.
+
+    NOT RECORDED: each list's answer holds the values of its packaged file, which the reference
+    script fetched from Quick Stats, served in memory for the request of its own list
+    (conventions §10, kind 3). The values of ``newer`` stand behind them, by their parameter,
+    and Quick Stats was not seen to list one (conventions §10, kind 4).
+    """
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        param = request.url.params["param"]
+        values = [record[param] for record in PackagedList.load(PACKAGE, param).records]
+        return httpx.Response(200, json={param: [*values, *(newer or {}).get(param, ())]})
+
+    return respx_mock.get(f"{BASE_URL}/get_param_values/").mock(side_effect=answer)
+
+
+def lists_read(route: respx.Route) -> list[str]:
+    """The ``param`` of each list that the route of ``serve_lists`` answered, oldest first."""
+    return [httpx.URL(url).params["param"] for url in sent_urls(route)]
 
 
 def test_count_data_replays_the_documented_example(
@@ -229,8 +255,8 @@ def fetched_as_written(name: str) -> datetime:
 
 
 def test_the_package_ships_no_enum_of_its_lists() -> None:
-    """A filter takes upstream's text, which ``validate_filters`` checks against the
-    packaged list without regard to case, so no enum of a list ships beside it: the
+    """A filter takes upstream's text, which the tasks compare with the packaged list, or
+    Quick Stats' own, without regard to case, so no enum of a list ships beside it: the
     eleven generated in ``xippios.usda.nass.enums`` left in 0.4.0, since nothing in the
     package read them once the slices left
     (https://github.com/xippios/sdk-usda-nass/issues/89)."""
@@ -265,35 +291,41 @@ def test_a_packaged_value_in_lower_case_passes_and_is_sent_as_given(
     assert sent_query(route)["state_alpha"] == "va"
 
 
+WHY_REFUSED = (
+    "Quick Stats ignores case but counts no records for a value it does not know, the answer a "
+    "query without data gets, so the package refuses it."
+)
+"""Why a value is refused, the sentence that ends its refusal (conventions §5)."""
+
+
 @pytest.mark.parametrize("task", [tasks.count_data, tasks.get_data])
-def test_unknown_packaged_value_is_refused_before_any_call(
+def test_a_value_that_quick_stats_list_lacks_too_is_refused_once_it_was_read(
     respx_mock: respx.MockRouter, task: Callable[..., object]
 ) -> None:
     """Quick Stats counts no records for a value it does not know, the answer a query
-    without data gets, so the package refuses it with core's ``UnknownCode`` (§5)."""
+    without data gets, so the package refuses it with core's ``UnknownCode`` once Quick Stats'
+    own list lacks it too (§5; sdk-core ADR-0074, decision 2): the refusal names the day that
+    list was read, says what was sent and, no value being close, points at the task that lists
+    them. It says nothing of a packaged list out of date."""
+    lists = serve_lists(respx_mock)
+    before = datetime.now(UTC)
     with pytest.raises(UnknownCode) as info:
         task({"commodity_desc": "CORN", "state_alpha": "XX"})
-    fetched = fetched_as_written("state_alpha")
-    assert str(info.value).startswith(
-        f"'XX' is not a state_alpha in the packaged state_alpha list (fetched {fetched:%Y-%m-%d})."
-        " Nothing was sent."
-    )
-    assert (
+    assert_time_between(cast(datetime, info.value.fetched), before, datetime.now(UTC))
+    assert str(info.value) == (
+        "'XX' is not a state_alpha in the state_alpha list as upstream serves it (read "
+        f"{info.value.fetched:%Y-%m-%d}). The list was read and nothing else was sent. "
         "list_param_values('state_alpha') lists the known values (over MCP, the tool "
-        "usda_nass_list_param_values)."
-    ) in str(info.value)
-    # Core's closing sentence names no maintainers' command, which an agent cannot run
-    # (https://github.com/xippios/sdk-core/issues/111).
-    assert str(info.value).endswith("If upstream added it since, the packaged list is out of date.")
-    assert "/refresh-reference-data" not in str(info.value)
+        f"usda_nass_list_param_values). {WHY_REFUSED}"
+    )
     assert (info.value.param, info.value.value, info.value.list_name) == (
         "state_alpha", "XX", "state_alpha",
     )  # fmt: skip
-    assert info.value.fetched == fetched
     assert info.value.closest == ()  # no two-letter code is close enough to "XX"
     assert isinstance(info.value, InvalidRequestError)
     assert status_for(info.value) == 422
-    assert not respx_mock.calls
+    assert lists_read(lists) == ["state_alpha"]
+    assert len(respx_mock.calls) == 1, "the list's request and no other"
 
 
 @pytest.mark.parametrize(
@@ -310,16 +342,16 @@ def test_unknown_packaged_value_names_the_closest_known_ones(
     """The hint names the closest known values in their canonical spelling, upper case
     as upstream writes them, whatever the case given, each once, as core words it from
     ``closest`` (https://github.com/xippios/sdk-core/issues/111)."""
+    lists = serve_lists(respx_mock)
     with pytest.raises(UnknownCode) as info:
         tasks.get_data({"commodity_desc": "CORN", param: value})
     assert info.value.closest[0][0] == known
     named = ", ".join(str(code) for code, _ in info.value.closest)
     assert f"Did you mean {named}?" in str(info.value)
     assert "list_param_values" not in str(info.value)
-    assert f"packaged {param} list (fetched {fetched_as_written(param):%Y-%m-%d})" in str(
-        info.value
-    )
-    assert not respx_mock.calls
+    assert f"the {param} list as upstream serves it (read " in str(info.value)
+    assert lists_read(lists) == [param]
+    assert len(respx_mock.calls) == 1, "the list's request and no other"
 
 
 @pytest.mark.parametrize("task", [tasks.count_data, tasks.get_data])
@@ -349,11 +381,14 @@ def test_each_packaged_list_is_declared_once_with_cores_check() -> None:
 
 
 def test_every_packaged_parameter_is_checked(respx_mock: respx.MockRouter) -> None:
+    """Each of the ten is looked up in its own list of Quick Stats', by one request."""
+    lists = serve_lists(respx_mock)
     for param in PACKAGED_PARAMS:
         with pytest.raises(UnknownCode) as info:
             tasks.count_data({param: "NOT A VALUE"})
-        assert (info.value.param, info.value.fetched) == (param, fetched_as_written(param))
-    assert not respx_mock.calls
+        assert (info.value.param, info.value.list_name) == (param, param)
+    assert lists_read(lists) == list(PACKAGED_PARAMS)
+    assert len(respx_mock.calls) == 10
 
 
 @pytest.mark.parametrize("value", ["SALES TO INSTITUTIONS", "SALES TO INTERMEDIATE MARKETS"])
@@ -361,8 +396,9 @@ def test_a_domain_that_the_list_of_0_5_0_lacked_is_listed_and_sent(
     replay_fixture: Callable[[str, str], respx.Route], value: str
 ) -> None:
     """Quick Stats serves two values of ``domain_desc`` that the packaged list of 0.5.0
-    lacked, so the package refused each with ``UnknownCode`` before a request
-    (https://github.com/xippios/sdk-usda-nass/issues/140)."""
+    lacked, so that version refused each with ``UnknownCode`` before a request
+    (https://github.com/xippios/sdk-usda-nass/issues/140). The packaged list holds them now, so
+    the count is the one request."""
     assert value in tasks.list_param_values("domain_desc").data
     # get_counts/no_match, a count of 0 recorded for year=1800, answers the query: the test
     # asserts only what was sent (conventions §10, kind 3).
@@ -393,52 +429,53 @@ def test_operator_keys_of_packaged_parameters_are_sent_as_given(
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("task", ["count_data", "get_data"])
-async def test_a_misspelled_commodity_is_refused_with_the_commodity_named_and_nothing_sent(
+async def test_a_misspelled_commodity_is_refused_with_the_commodity_named_and_not_counted(
     respx_mock: respx.MockRouter, task: str
 ) -> None:
-    """``commodity_desc`` is checked against its packaged list as the nine lists before it
-    are, so ``CORNN`` is refused with core's ``UnknownCode``, ``CORN`` the closest value,
-    where it was sent as given, and Quick Stats counts no records for a value it does not
-    know (``docs/upstream/OBSERVED.md``, "An unknown value counts 0"). A Python caller gets
-    the error, an agent its text and an HTTP caller status 422 with it, and none of them
-    sends a request: no route is mounted. The filters are inputs of the test, not answers
-    from Quick Stats."""
+    """``commodity_desc`` is checked as the nine other packaged parameters are, so ``CORNN``
+    is refused with core's ``UnknownCode``, ``CORN`` the closest value, and Quick Stats
+    counts no records for a value it does not know (``docs/upstream/OBSERVED.md``, "An unknown
+    value counts 0"). A Python caller gets the error, an agent its text and an HTTP caller
+    status 422 with it. The first of the three reads the list, which the process keeps a day,
+    so the two after it send nothing and say so. The filters are inputs of the test, not
+    answers from Quick Stats."""
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
     from xippios.usda.nass.http import router
 
+    lists = serve_lists(respx_mock)
     arguments = {"filters": {"commodity_desc": "CORNN", "state_alpha": "IA"}}
     with pytest.raises(UnknownCode) as info:
         getattr(tasks, task)(**arguments)
-    fetched = fetched_as_written("commodity_desc")
     refusal = str(info.value)
+    read = "The list was read and nothing else was sent."
     assert refusal.startswith(
-        f"'CORNN' is not a commodity_desc in the packaged commodity_desc list (fetched "
-        f"{fetched:%Y-%m-%d}). Nothing was sent. Did you mean CORN"
+        "'CORNN' is not a commodity_desc in the commodity_desc list as upstream serves it (read "
+        f"{info.value.fetched:%Y-%m-%d}). {read} Did you mean CORN"
     )
-    assert refusal.endswith("If upstream added it since, the packaged list is out of date.")
+    assert refusal.endswith(WHY_REFUSED)
     assert (info.value.param, info.value.value, info.value.list_name) == (
         "commodity_desc", "CORNN", "commodity_desc",
     )  # fmt: skip
     assert info.value.closest[0][0] == "CORN"
-    assert info.value.fetched == fetched
+    kept = refusal.replace(read, "Nothing was sent.")
     text = await mcp_call_text(server, f"usda_nass_{task}", arguments)
-    assert text == f"error: UnknownCode: {refusal}"
+    assert text == f"error: UnknownCode: {kept}"
     app = FastAPI()
     app.include_router(router)
     refused = TestClient(app).post(f"/usda-nass/{task}", json=arguments)
     assert refused.status_code == 422
-    assert refused.json()["detail"] == refusal
-    assert not respx_mock.calls
+    assert refused.json()["detail"] == kept
+    assert lists_read(lists) == ["commodity_desc"]
+    assert len(respx_mock.calls) == 1, "the list's request and no other"
 
 
 def test_a_commodity_with_an_operator_is_sent_unchecked(
     replay_fixture: Callable[[str, str], respx.Route],
 ) -> None:
-    """A key with an operator is checked as a key only, so a commodity newer than the
-    packaged list can still be asked for, as ``commodity_desc__LIKE``, and is sent as
-    given."""
+    """A key with an operator is checked as a key only, so a value under
+    ``commodity_desc__LIKE`` that no list holds is sent as given and looked up in none."""
     # get_counts/no_match, a count of 0 recorded for year=1800, answers the query: the test
     # asserts only what was sent (conventions §10, kind 3).
     route = replay_fixture("get_counts", "no_match")
@@ -448,13 +485,12 @@ def test_a_commodity_with_an_operator_is_sent_unchecked(
 
 
 @pytest.mark.anyio
-async def test_the_text_of_filters_names_the_way_to_a_commodity_newer_than_the_list() -> None:
-    """An agent reads in the text of ``filters`` that ``commodity_desc`` is checked and how a
-    commodity newer than the packaged list is sent, with an operator, and a reader of the
-    README the same. Each says what holds and no more: the value of a packaged parameter
-    given with an operator is not checked against its list, while its key still is, and
-    ``year__GE`` takes a whole year, as ``validate_filters`` says
-    (https://github.com/xippios/sdk-usda-nass/pull/121, finding 1)."""
+async def test_the_text_of_filters_names_the_key_whose_value_no_list_is_read_for() -> None:
+    """An agent reads in the text of ``filters`` that ``commodity_desc`` is checked and that
+    its value under an operator is not, and a reader of the README the same. Each says what
+    holds and no more: the value of a packaged parameter given with an operator is not checked
+    against its list, while its key still is, and ``year__GE`` takes a whole year, as
+    ``validate_filters`` says (https://github.com/xippios/sdk-usda-nass/pull/121, finding 1)."""
     tools = {tool.name: tool for tool in await server.list_tools()}
     texts = {
         name: " ".join(tools[name].input_schema["properties"]["filters"]["description"].split())
@@ -1290,7 +1326,7 @@ async def test_the_text_of_filters_says_how_an_integer_for_a_packaged_list_is_re
     name: str,
 ) -> None:
     """The text of ``filters`` names both refusals of a value: ``UnknownCode`` for one that
-    its packaged list lacks and ``InvalidRequestError`` for an integer, which
+    Quick Stats' own list lacks and ``InvalidRequestError`` for an integer, which
     ``test_an_integer_for_a_packaged_list_of_text_is_refused_before_any_call`` holds
     (https://github.com/xippios/sdk-usda-nass/issues/106)."""
     tools = {tool.name: tool for tool in await server.list_tools()}
@@ -1417,7 +1453,9 @@ def test_get_data_keeps_the_count_and_leaves_published_at_empty(
 
 
 @pytest.mark.anyio
-async def test_mcp_tool_call_end_to_end(replay_fixture: Callable[[str, str], respx.Route]) -> None:
+async def test_mcp_tool_call_end_to_end(
+    replay_fixture: Callable[[str, str], respx.Route], respx_mock: respx.MockRouter
+) -> None:
     # get_counts/corn_VA_since_2012, recorded for EXAMPLE_FILTERS, answers the count of
     # SMALL_FILTERS too, a count within the limit that upstream gives alike for the narrower
     # query (conventions §10, kind 3).
@@ -1435,13 +1473,16 @@ async def test_mcp_tool_call_end_to_end(replay_fixture: Callable[[str, str], res
     assert payload["meta"]["published_at"] is None
     with pytest.raises(AssertionError, match=r"InvalidRequestError.*comodity_desc"):
         await mcp_call(server, "usda_nass_count_data", {"filters": {"comodity_desc": "CORN"}})
+    serve_lists(respx_mock)
     text = await mcp_call_text(server, "usda_nass_get_data", {"filters": {"state_alpha": "XX"}})
     assert text.startswith(
-        "error: UnknownCode: 'XX' is not a state_alpha in the packaged state_alpha list"
+        "error: UnknownCode: 'XX' is not a state_alpha in the state_alpha list as upstream serves "
     )
 
 
-def test_http_route_end_to_end(replay_fixture: Callable[[str, str], respx.Route]) -> None:
+def test_http_route_end_to_end(
+    replay_fixture: Callable[[str, str], respx.Route], respx_mock: respx.MockRouter
+) -> None:
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
@@ -1467,10 +1508,11 @@ def test_http_route_end_to_end(replay_fixture: Callable[[str, str], respx.Route]
     rejected = client.post("/usda-nass/count_data", json={"filters": {"comodity_desc": "CORN"}})
     assert rejected.status_code == 422
     assert rejected.json()["title"] == "InvalidRequestError"
+    serve_lists(respx_mock)
     unknown = client.post("/usda-nass/count_data", json={"filters": {"state_alpha": "XX"}})
     assert unknown.status_code == 422
     assert unknown.json()["title"] == "UnknownCode"
-    assert "packaged state_alpha list" in unknown.json()["detail"]
+    assert "state_alpha list as upstream serves it" in unknown.json()["detail"]
 
 
 def test_the_package_contract_for_a_host() -> None:
@@ -2419,8 +2461,10 @@ def restore_the_ceiling() -> Iterator[None]:
 def test_the_ceilings_of_the_split_and_the_option(plain_terminal: None) -> None:
     """20 years for the Python API and the HTTP router, the ceiling in force while no MCP
     server applied its options; ``--split-years`` on core's parser, 11 by default, the most
-    years whose split stays within the about two dozen requests that conventions §8 allow
-    one tool call, 22 for a two-sided range and 23 for ``year__GE`` alone. The ceiling is
+    years whose split itself stays within the about two dozen requests that conventions §8
+    allow one tool call, 22 for a two-sided range and 23 for ``year__GE`` alone, and 33 with a
+    look-up in each of the ten lists, which the maintainer decided
+    (https://github.com/xippios/sdk-usda-nass/issues/164). The ceiling is
     core's ``Ceiling``, whose two hooks the module declares, where the package's own two
     functions of the ceiling stood (https://github.com/xippios/sdk-core/issues/315): no
     function of ``tasks`` reads or sets a ceiling of its own."""
@@ -2441,8 +2485,9 @@ def test_the_ceilings_of_the_split_and_the_option(plain_terminal: None) -> None:
     )
     assert (
         "--split-years YEARS most years one tool call fetches, 1 to 20 (default 11); "
-        "usda_nass_get_data with split_by_year, up to two keyed calls a year, so 11 years "
-        "take at most 23 calls"
+        "usda_nass_get_data with split_by_year, up to two keyed calls a year, one for the count "
+        "of an open range and one for each of 10 lists that a value is looked up in, so 11 "
+        "years take at most 33 calls"
     ) in " ".join(parser.format_help().split())
 
 
@@ -2599,29 +2644,37 @@ async def test_get_data_says_a_zero_for_one_year_may_be_a_year_not_yet_published
     assert UNPUBLISHED_COUNT in " ".join(description.split())
 
 
-# --- what one get_data call spends, and the note of its cut answer ---
+# --- what one call spends, and the note of a cut answer of get_data ---
 
 
-def test_get_data_states_the_most_requests_one_call_spends() -> None:
+@pytest.mark.anyio
+async def test_each_task_with_filters_states_the_most_requests_one_call_spends() -> None:
     """A task that spends more than one request states in its tool's description, the
     docstring before ``Args:``, the most that one call spends, retries counted (conventions
-    §8; sdk-core ADR-0061, decision 8): a count and the data, and a split's first count of
-    ``year__GE`` alone and two requests a year, at the client's four attempts each."""
-    import inspect
-
+    §8; sdk-core ADR-0061, decision 8), at the client's four attempts a request: one request
+    for each of the ten packaged lists that lacks a value (sdk-core ADR-0074, decision 1), then
+    the count, the lookup, or the count and the data, and for a split the first count of
+    ``year__GE`` alone and two requests a year. The tests
+    ``test_a_call_spends_the_requests_that_its_text_states`` and
+    ``test_a_split_spends_the_requests_that_its_text_states`` send them."""
     attempts = config.retry.max_attempts
     assert attempts == 4
-    at_mcp, at_most = 2 * MCP_SPLIT_YEARS + 1, 2 * SPLIT_CEILING + 1
-    assert (at_mcp, at_most) == (23, 41)
-    bound = (
-        f"One call sends at most 2 requests in {2 * attempts} attempts, retries counted; "
-        f"split_by_year, which fetches a range year by year, at most {at_mcp} requests in "
-        f"{at_mcp * attempts} attempts at the MCP server's {MCP_SPLIT_YEARS} years and "
-        f"{at_most} requests in {at_most * attempts} attempts at the {SPLIT_CEILING} years of "
-        "Python and HTTP."
-    )
-    lead = (inspect.getdoc(tasks.get_data) or "").partition("\n\nArgs:")[0]
-    assert bound in " ".join(lead.replace("``", "").split())
+    lists = len(PACKAGED_PARAMS)
+    at_mcp, at_most = (lists + 1 + 2 * years for years in (MCP_SPLIT_YEARS, SPLIT_CEILING))
+    assert (lists + 1, lists + 2, at_mcp, at_most) == (11, 12, 33, 51)
+    tools = {tool.name: tool for tool in await server.list_tools()}
+    for name, bounds in {
+        "count_data": [f"{lists + 1} requests in {(lists + 1) * attempts} attempts"],
+        "list_param_values": [f"{lists + 1} requests in {(lists + 1) * attempts} attempts"],
+        "get_data": [
+            f"{lists + 2} requests in {(lists + 2) * attempts} attempts",
+            f"{at_mcp} in {at_mcp * attempts} at the MCP server's {MCP_SPLIT_YEARS} years",
+            f"{at_most} in {at_most * attempts} at the {SPLIT_CEILING} years",
+        ],
+    }.items():
+        description = " ".join((tools[f"usda_nass_{name}"].description or "").split())
+        for bound in bounds:
+            assert f"at most {bound}" in description or f"and {bound}" in description, name
 
 
 CENSUS_FILTERS: dict[str, str | int] = {  # those of api_get/corn_production_census_KY_2012
@@ -3581,9 +3634,15 @@ async def test_list_param_values_sends_a_list_of_values_beside_param(
 async def test_each_value_of_a_list_is_checked_as_a_single_one_is(
     respx_mock: respx.MockRouter, column: str, values: list[str | int], refused: str | int
 ) -> None:
-    """A list for a packaged parameter is refused for its first value that the packaged list
-    lacks, word for word as that value alone is, to a Python caller and to an agent. No
-    route is mounted. Each value is an input of the test, not an answer from Quick Stats."""
+    """A list for a packaged parameter is refused for its first value that Quick Stats' own
+    list lacks too, word for word as that value alone is, to a Python caller and to an agent.
+    The list is read once, by the first call, and a whole number reads none. Each value is an
+    input of the test, not an answer from Quick Stats."""
+    lists = serve_lists(respx_mock)
+    with pytest.raises(InvalidRequestError):  # reads the list, which the calls below find kept
+        tasks.count_data({column: refused})
+    assert lists_read(lists) == ([column] if isinstance(refused, str) else [])
+    sent = len(respx_mock.calls)
     with pytest.raises(InvalidRequestError) as in_a_list:
         tasks.count_data({column: values})
     with pytest.raises(InvalidRequestError) as alone:
@@ -3595,7 +3654,7 @@ async def test_each_value_of_a_list_is_checked_as_a_single_one_is(
         for given in (values, refused)
     ]
     assert texts[0] == texts[1]
-    assert not respx_mock.calls
+    assert len(respx_mock.calls) == sent
 
 
 def test_an_empty_list_for_a_packaged_parameter_is_refused_by_cores_check(
@@ -3626,6 +3685,20 @@ def no_value(key: str, value: object) -> str:
         f"{key}={value!r} is not a text or a whole number. Nothing was sent. Give a text or a "
         "whole number, or for a column without an operator, year apart, a list of them."
     )
+
+
+def no_code(param: str, number: int | None = None) -> str:
+    """The refusal of ``number`` for a packaged parameter, or of an empty list for none, before a
+    request: core's words, then the pointer to the list and, for a number, the reason."""
+    packaged = PackagedList.load(PACKAGE, param)
+    takes = (
+        f"text codes of the packaged {param} list (fetched {packaged.fetched:%Y-%m-%d}), such as "
+        f"{packaged.records[0][param]}. Nothing was sent. list_param_values({param!r}) lists the "
+        "known values (over MCP, the tool usda_nass_list_param_values)."
+    )
+    if number is None:
+        return f"{param} lists no code: it takes one or more {takes}"
+    return f"{number} is not a text code: {param} takes the {takes} {WHY_REFUSED}"
 
 
 @pytest.mark.parametrize(
@@ -3752,18 +3825,67 @@ def test_a_decimal_whose_text_is_a_year_is_refused_as_no_whole_number(
         ({"year__GE": [2012]}, a_list_of_years("year__GE")),
         ({"county_name__LIKE": ["A%"]}, a_list_on_an_operator("county_name__LIKE", "county_name")),
         ({"county_name": []}, no_value_at_all("county_name")),
+        ({"commodity_desc": []}, no_code("commodity_desc")),
+        ({"commodity_desc": 11}, no_code("commodity_desc", 11)),
+        ({"commodity_desc": ["CORNN", 11]}, no_code("commodity_desc", 11)),
+        ({"comodity_desc": "CORN"}, UNKNOWN_COLUMN),
+        ({"state_alpha__IS": "VA"}, "'state_alpha__IS': unknown operator 'IS'; "),
+        ({"state_alpha__NE": "VA"}, two_filters("state_alpha", "state_alpha__NE", "state_alpha")),
     ],
-    ids=["kind", "kind-in-a-list", "year", "years", "several-under-an-operator", "no-value"],
+    ids=[
+        "kind",
+        "kind-in-a-list",
+        "year",
+        "years",
+        "several-under-an-operator",
+        "no-value",
+        "no-value-of-a-packaged-list",
+        "integer",
+        "integer-in-a-list",
+        "column",
+        "operator",
+        "two-filters",
+    ],
 )
-def test_the_kinds_of_the_values_are_checked_before_the_first_packaged_list(
-    respx_mock: respx.MockRouter, filters: dict[str, Any], refusal: str
+@pytest.mark.parametrize("task", ["count_data", "get_data", "list_param_values"])
+def test_a_refusal_that_needs_no_list_comes_before_the_first_look_up(
+    respx_mock: respx.MockRouter, task: str, filters: dict[str, Any], refusal: str
 ) -> None:
-    """A refusal that needs no packaged list comes before the first value is checked against
-    one, so ``state_alpha=XX``, which stands first in the call, is not reached."""
+    """``state_alpha=XX``, which stands first in the call, would be looked up by a request for
+    its list. A refusal that needs no list of Quick Stats' comes before it in each of the three
+    tasks, an empty list and a whole number for a second packaged parameter among them
+    (https://github.com/xippios/sdk-usda-nass/issues/174), so that ``Nothing was sent.`` is
+    true. These two are held to their last words, since the comparison with the packaged list
+    would refuse the number too, without the pointer to the list and the reason. No route is
+    mounted, so a request would fail loudly."""
     with pytest.raises(InvalidRequestError) as info:
-        tasks.count_data({"state_alpha": "XX", **filters})
+        with_filters(task, {"state_alpha": "XX", **filters})
     assert not isinstance(info.value, UnknownCode)
-    assert str(info.value) == refusal
+    assert str(info.value).startswith(refusal)
+    assert "Nothing was sent." in str(info.value)
+    assert not respx_mock.calls
+
+
+@pytest.mark.parametrize(
+    ("years", "named"),
+    [
+        ({"year__LE": 2012}, "year filters given: year__LE"),
+        ({"year__GE": 2023, "year__LE": 2020}, "a range without a year"),
+        ({"year__GE": 9998, "year__LE": 9999}, "is past the current UTC year"),
+        ({"year__GE": 2000, "year__LE": 2020}, "is 21 years; one call fetches at most 20"),
+    ],
+    ids=["unbounded", "no-year", "future", "ceiling"],
+)
+def test_a_split_is_refused_for_its_years_before_the_first_look_up(
+    respx_mock: respx.MockRouter, years: dict[str, str | int], named: str
+) -> None:
+    """The four refusals of a split that need no count come before ``state_alpha=XX`` is looked
+    up, so that ``Nothing was sent.`` is true. No route is mounted."""
+    with pytest.raises(InvalidRequestError) as info:
+        tasks.get_data({"state_alpha": "XX", **years}, split_by_year=True)
+    assert not isinstance(info.value, UnknownCode)
+    assert named in str(info.value)
+    assert "Nothing was sent." in str(info.value)
     assert not respx_mock.calls
 
 
@@ -4004,15 +4126,21 @@ def test_a_filtered_list_is_kept_a_day(replay_fixture: ReplayFixture) -> None:
 def test_the_filters_of_a_list_are_checked_as_count_data_checks_them(
     respx_mock: respx.MockRouter, filters: dict[str, str | int], refused: type[Exception]
 ) -> None:
-    """The filters of a list meet the refusals of the count's, word for word, before a
-    request; no route is mounted. Each value is an input of the test, not an answer from
-    Quick Stats."""
+    """The filters of a list meet the refusals of the count's, word for word, before the
+    list's own request. The first call reads the list of the unknown value, which the two after
+    it find kept, and the other two refusals read none. Each value is an input of the test, not
+    an answer from Quick Stats."""
+    lists = serve_lists(respx_mock)
+    with pytest.raises(refused):
+        tasks.count_data(filters)
+    assert lists_read(lists) == (["state_alpha"] if refused is UnknownCode else [])
+    sent = len(respx_mock.calls)
     with pytest.raises(refused) as as_a_list:
         tasks.list_param_values("class_desc", filters=filters)
     with pytest.raises(refused) as as_a_count:
         tasks.count_data(filters)
     assert str(as_a_list.value) == str(as_a_count.value)
-    assert not respx_mock.calls
+    assert len(respx_mock.calls) == sent
 
 
 @pytest.mark.anyio
@@ -4033,3 +4161,240 @@ async def test_the_list_tool_takes_filters_and_its_route_is_a_post() -> None:
         getattr(route, "path", None): getattr(route, "methods", None) for route in router.routes
     }
     assert methods["/usda-nass/list_param_values"] == {"POST"}
+
+
+# --- a value that Quick Stats added later (https://github.com/xippios/sdk-usda-nass/issues/169) ---
+
+NEWER = {"commodity_desc": ["QUINOA", "TEFF"], "state_alpha": ["ZZ"]}
+"""Values that the packaged lists lack, each an input of the test, not an answer from Quick
+Stats, which ``serve_lists`` puts behind the packaged ones."""
+
+
+def with_filters(task: str, filters: Mapping[str, Any]) -> Result[Any]:
+    """Call the one of the three tasks that take ``filters`` that ``task`` names."""
+    if task == "list_param_values":
+        return tasks.list_param_values("class_desc", filters=filters)
+    call: Callable[[Mapping[str, Any]], Result[Any]] = getattr(tasks, task)
+    return call(filters)
+
+
+def mount_the_answers(replay_fixture: ReplayFixture) -> dict[str, list[respx.Route]]:
+    """The answers of each task's own requests, recorded for filters without a newer value: a
+    test that mounts them asserts what was sent and no figure (conventions §10, kind 3). The
+    lookup's route stands before that of ``serve_lists``, on whose path it is."""
+    counted = replay_fixture("get_counts", "corn_VA_since_2012")
+    fetched = replay_fixture("api_get", "corn_VA_2012_area_planted")
+    listed = replay_fixture("get_param_values", "class_desc_cattle", match_params=["param"])
+    return {
+        "count_data": [counted],
+        "get_data": [counted, fetched],
+        "list_param_values": [listed],
+    }
+
+
+@pytest.mark.parametrize("task", ["count_data", "get_data", "list_param_values"])
+def test_a_value_that_quick_stats_added_later_is_looked_up_and_sent_as_given(
+    replay_fixture: ReplayFixture, respx_mock: respx.MockRouter, task: str
+) -> None:
+    """A commodity that the packaged list lacks and Quick Stats' own list holds goes on, in
+    the caller's case, which Quick Stats ignores: the list is read first, by one request, and
+    the task's own requests and ``meta.request`` carry the value as given, where it was refused
+    with ``UnknownCode`` (sdk-core ADR-0074, decision 1)."""
+    own = mount_the_answers(replay_fixture)[task]
+    lists = serve_lists(respx_mock, NEWER)
+    filters = {"commodity_desc": "Quinoa", "state_alpha": "VA"}
+    result = with_filters(task, filters)
+    assert lists_read(lists) == ["commodity_desc"]
+    first, _ = sent_in_order(respx_mock)[0]
+    assert first == "/api/get_param_values/"
+    assert [route.call_count for route in own] == [1] * len(own)
+    assert len(respx_mock.calls) == 1 + len(own)
+    for route in own:
+        assert filters.items() <= sent_query(route).items()
+    assert filters.items() <= result.meta.request.items()
+
+
+def test_a_second_call_within_the_day_reads_the_list_no_second_time(
+    replay_fixture: ReplayFixture, respx_mock: respx.MockRouter
+) -> None:
+    """Two counts of one newer commodity in two states send two counts and read its list once:
+    the process keeps it a day (sdk-core ADR-0074, decision 1)."""
+    (counted,) = mount_the_answers(replay_fixture)["count_data"]
+    lists = serve_lists(respx_mock, NEWER)
+    for state in ("VA", "IA"):
+        tasks.count_data({"commodity_desc": "QUINOA", "state_alpha": state})
+    assert counted.call_count == 2
+    assert lists_read(lists) == ["commodity_desc"]
+
+
+def test_two_newer_values_of_one_column_read_its_list_once(
+    replay_fixture: ReplayFixture, respx_mock: respx.MockRouter
+) -> None:
+    """However many values of a list are new, the list is one request, and the parameter is sent
+    once for each value, in the caller's order."""
+    (counted,) = mount_the_answers(replay_fixture)["count_data"]
+    lists = serve_lists(respx_mock, NEWER)
+    commodities = ["TEFF", "CORN", "QUINOA"]
+    result = tasks.count_data({"commodity_desc": commodities})
+    assert lists_read(lists) == ["commodity_desc"]
+    (sent,) = sent_urls(counted)
+    assert httpx.URL(sent).params.get_list("commodity_desc") == commodities
+    assert result.meta.request == {"commodity_desc": commodities}
+
+
+def test_the_closest_values_are_those_of_quick_stats_own_list(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """A misspelled newer commodity is refused with the newer one named, which the packaged list
+    lacks (sdk-core ADR-0074, decision 2)."""
+    serve_lists(respx_mock, NEWER)
+    with pytest.raises(UnknownCode) as info:
+        tasks.count_data({"commodity_desc": ["QUINOA", "QUINOAA"]})
+    assert (info.value.value, info.value.closest[0][0]) == ("QUINOAA", "QUINOA")
+    assert "Did you mean QUINOA" in str(info.value)
+
+
+@pytest.mark.parametrize("task", ["count_data", "get_data", "list_param_values"])
+def test_the_refusal_of_a_second_list_names_the_first_as_read(
+    respx_mock: respx.MockRouter, task: str
+) -> None:
+    """The look-ups of one call are told as one. ``ZZ`` is admitted from its list and ``CORNN``
+    refused by the second, so the refusal names both lists, where a look-up that stands for
+    itself would say that nothing but its own list was read
+    (https://github.com/xippios/sdk-core/issues/641). The lists are read in the caller's order."""
+    lists = serve_lists(respx_mock, NEWER)
+    with pytest.raises(UnknownCode) as info:
+        with_filters(task, {"state_alpha": "ZZ", "commodity_desc": "CORNN"})
+    assert info.value.param == "commodity_desc"
+    assert (
+        "Upstream's state_alpha and commodity_desc lists were read and nothing else was sent."
+    ) in str(info.value)
+    assert lists_read(lists) == ["state_alpha", "commodity_desc"]
+    assert len(respx_mock.calls) == 2
+
+
+LOOKED_UP = (
+    "The call looked up state_alpha 'ZZ' in Quick Stats' own list of state_alpha values "
+    "(get_param_values), which holds it."
+)
+"""What a refusal after the look-up of ``ZZ`` says of it, whether this call read the list or an
+earlier one did (https://github.com/xippios/sdk-usda-esr/issues/132)."""
+
+
+def test_a_whole_query_over_the_limit_names_the_lists_of_the_values_looked_up(
+    replay_fixture: ReplayFixture, respx_mock: respx.MockRouter
+) -> None:
+    """``QueryTooLarge`` after a look-up names each value looked up and the lists that hold
+    them, then the count. Two lists and two values of one are one sentence. The second call
+    finds the lists kept, and the sentence, which claims no request, is true of it too."""
+    # get_counts/unknown_column, the whole database's count, answers the queries, over the
+    # limit alike (conventions §10, kind 3).
+    counted = replay_fixture("get_counts", "unknown_column")
+    lists = serve_lists(respx_mock, NEWER)
+    both = (
+        "The call looked up state_alpha 'ZZ', commodity_desc 'QUINOA' and commodity_desc 'TEFF' "
+        "in Quick Stats' own lists of state_alpha and commodity_desc values (get_param_values), "
+        "which hold them."
+    )
+    for filters, looked_up in (
+        ({"state_alpha": "ZZ", "commodity_desc": ["QUINOA", "CORN", "TEFF"]}, both),
+        ({"state_alpha": "ZZ"}, LOOKED_UP),
+    ):
+        with pytest.raises(QueryTooLarge) as info:
+            tasks.get_data(filters)
+        assert str(info.value) == (
+            "query would return 57,873,464 records; upstream serves at most 50,000 per call. "
+            f"{looked_up} {COUNT_SENT} {THROUGH_THE_LIMIT}"
+        )
+    assert counted.call_count == 2
+    assert lists_read(lists) == ["state_alpha", "commodity_desc"]
+
+
+@pytest.mark.parametrize(
+    "years", [{"year": 2021}, {"year__GE": 2021, "year__LE": 2022}], ids=["one-year", "range"]
+)
+def test_a_year_over_the_limit_names_the_list_of_the_value_looked_up(
+    replay_fixture: ReplayFixture, respx_mock: respx.MockRouter, years: dict[str, str | int]
+) -> None:
+    """A year over the limit on its own after a look-up: the refusal does not say that only
+    counts were sent, since the call may have read the list."""
+    # get_counts/unknown_column, the whole database's count, answers the count of 2021,
+    # over the limit alike (conventions §10, kind 3).
+    replay_fixture("get_counts", "unknown_column")
+    serve_lists(respx_mock, NEWER)
+    with pytest.raises(QueryTooLarge) as info:
+        tasks.get_data({"state_alpha": "ZZ", **years}, split_by_year=True)
+    assert info.value.year == 2021
+    assert str(info.value) == (
+        "query would return 57,873,464 records; upstream serves at most 50,000 per call. Year "
+        f"2021 alone is over the limit, so split_by_year cannot fetch it. {LOOKED_UP} Apart from "
+        "that, only counts were sent, and no record was asked for. Narrow the filters, for "
+        "example by state_alpha, agg_level_desc or statisticcat_desc."
+    )
+    assert COUNTS_SENT not in str(info.value)
+    assert [path for path, _ in sent_in_order(respx_mock)] == [
+        "/api/get_param_values/",
+        "/api/get_counts/",
+    ]
+
+
+def test_an_open_range_over_the_ceiling_names_the_list_of_the_value_looked_up(
+    replay_fixture: ReplayFixture, respx_mock: respx.MockRouter
+) -> None:
+    """``year__GE`` alone is refused over the ceiling after its count, and the refusal names
+    the list of the value looked up before the count."""
+    now = datetime.now(UTC).year
+    start = now - 20
+    # get_counts/unknown_column, the whole database's count, answers the count of the range,
+    # over the limit alike (conventions §10, kind 3).
+    replay_fixture("get_counts", "unknown_column")
+    serve_lists(respx_mock, NEWER)
+    with pytest.raises(InvalidRequestError) as info:
+        tasks.get_data({"state_alpha": "ZZ", "year__GE": start}, split_by_year=True)
+    sent = "The count of year__GE="
+    assert str(info.value) == ceiling_message(start, now).replace(sent, f"{LOOKED_UP} {sent}")
+    assert [path for path, _ in sent_in_order(respx_mock)] == [
+        "/api/get_param_values/",
+        "/api/get_counts/",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("task", "requests"), [("count_data", 11), ("get_data", 12), ("list_param_values", 11)]
+)
+def test_a_call_spends_the_requests_that_its_text_states(
+    replay_fixture: ReplayFixture, respx_mock: respx.MockRouter, task: str, requests: int
+) -> None:
+    """A value newer than the package in each of the ten packaged columns: ten lists, then the
+    task's own requests, the most that one call of it sends."""
+    mount_the_answers(replay_fixture)
+    lists = serve_lists(respx_mock, {param: ["NEWER VALUE"] for param in PACKAGED_PARAMS})
+    with_filters(task, dict.fromkeys(PACKAGED_PARAMS, "NEWER VALUE"))
+    assert lists_read(lists) == list(PACKAGED_PARAMS)
+    assert len(respx_mock.calls) == requests
+
+
+@pytest.mark.parametrize(("years", "requests"), [(MCP_SPLIT_YEARS, 33), (SPLIT_CEILING, 51)])
+def test_a_split_spends_the_requests_that_its_text_states(
+    replay_fixture: ReplayFixture, respx_mock: respx.MockRouter, years: int, requests: int
+) -> None:
+    """The most that a split sends at the ceiling of the MCP server and at that of Python: the
+    ten lists once, the count of the open range, and a count and the data for each year."""
+    start = datetime.now(UTC).year - years + 1
+    # get_counts/corn_county_2020_2021 (85,535), over the limit, answers the open range, as
+    # Quick Stats counts a range from another year, and the answers of other years each year:
+    # the test asserts only what was sent (conventions §10, kind 3).
+    counted = replay_fixture(
+        "get_counts",
+        "corn_county_2020_2021",
+        url=f"{BASE_URL}/get_counts/?year__GE={start}",
+        match_params=["year__GE"],
+    )
+    yearly = mount_the_answers(replay_fixture)["get_data"]
+    lists = serve_lists(respx_mock, {param: ["NEWER VALUE"] for param in PACKAGED_PARAMS})
+    filters: dict[str, str | int] = dict.fromkeys(PACKAGED_PARAMS, "NEWER VALUE")
+    tasks.get_data({**filters, "year__GE": start}, split_by_year=True)
+    assert lists_read(lists) == list(PACKAGED_PARAMS)
+    assert counted.call_count == 1
+    assert [route.call_count for route in yearly] == [years, years]
+    assert len(respx_mock.calls) == requests

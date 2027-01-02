@@ -5,6 +5,7 @@ from xippios.core import QueryTooLarge as CoreQueryTooLarge
 from xippios.usda.nass._client import SOURCE
 
 __all__ = [
+    "COUNTS_AFTER_A_LOOK_UP",
     "COUNTS_SENT",
     "COUNT_SENT",
     "MCP_SPLIT_YEARS",
@@ -29,11 +30,16 @@ ceiling goes above it (``tasks.SPLIT``, core's ``Ceiling``).
 MCP_SPLIT_YEARS = 11
 """The split ceiling the entry point ``xippios-usda-nass-mcp`` starts the MCP server with.
 
-Eleven years, the most whose split stays within the about two dozen requests that one tool
-call may spend before the client's retries (conventions §8): two keyed requests a year, a
+Eleven years, the most whose split itself stays within the about two dozen requests that one
+tool call may spend before the client's retries (conventions §8): two keyed requests a year, a
 count and the data, so 22 for a two-sided range and 23 for ``year__GE`` alone, whose range
-is counted first. Its ``--split-years`` sets another, from 1 to ``SPLIT_CEILING``
-(``tasks.mcp_add_options``, ``tasks.mcp_apply_options``).
+is counted first. The look-ups of a call's values come before them, one request for each of
+the ten packaged lists that lacks one, so a split of 11 years sends at most 33. The eleven
+years stay by the maintainer's decision: only a call whose ten packaged columns each hold a
+value newer than the package sends 33, each list is then kept a day, and a mistyped value ends
+the call at its own list (https://github.com/xippios/sdk-usda-nass/issues/164). Its
+``--split-years`` sets another, from 1 to ``SPLIT_CEILING`` (``tasks.mcp_add_options``,
+``tasks.mcp_apply_options``).
 """
 
 NARROW = (
@@ -45,11 +51,16 @@ NARROW = (
 """What narrows a whole query over the limit, the sentences that end its refusal (§8)."""
 
 COUNT_SENT = "The count was sent, and no record was asked for."
-"""What a refusal after the count of a whole query says was sent (conventions §5)."""
+"""What a refusal after the count of a whole query says was sent (conventions §5), behind
+the sentence on the call's look-ups where it made one."""
 
 COUNTS_SENT = "Only counts were sent, and no record was asked for."
 """What a refusal of one year over the limit says was sent: its count, after any count of
 the call before it, which a split's refusal names by the years answered (conventions §5)."""
+
+COUNTS_AFTER_A_LOOK_UP = "Apart from that, only counts were sent, and no record was asked for."
+"""What that refusal says behind the sentence on the call's look-ups, where it made one:
+``COUNTS_SENT`` alone would deny the request for a list."""
 
 
 class QueryTooLarge(CoreQueryTooLarge):
@@ -61,8 +72,9 @@ class QueryTooLarge(CoreQueryTooLarge):
     is over the limit; and by ``classify`` when upstream answers HTTP 413 ``exceeds
     limit=50000``, naming the request it refused. A refusal from a count says what was
     sent after its first sentence, ``COUNT_SENT`` for the whole query and ``COUNTS_SENT``
-    for a year, and upstream's HTTP 413, which refused the data request itself, names that
-    request alone (conventions §5). The message for the whole query ends with ``NARROW``,
+    for a year, each behind the values that the call looked up and the lists that hold them,
+    where it looked one up, and upstream's HTTP 413, which refused the data request itself,
+    names that request alone (conventions §5). The message for the whole query ends with ``NARROW``,
     narrower filters or a split by year; the one for a year names narrower filters only.
     The hint is static: it names the defaults, not a ceiling set for the process.
 
@@ -74,6 +86,9 @@ class QueryTooLarge(CoreQueryTooLarge):
         request: The request upstream refused, as ``request_description(response)``
             gives it, ``"GET /api/api_GET/"``, for the error ``classify`` maps; ``None``
             for a refusal before the data request.
+        looked_up: The sentence on the values that the call looked up before its counts, with
+            a space behind it, as ``tasks._look_up_values`` answers it; empty, the default,
+            for a call that looked none up and for ``request``.
 
     Attributes:
         count: As given.
@@ -84,16 +99,22 @@ class QueryTooLarge(CoreQueryTooLarge):
     """
 
     def __init__(
-        self, count: int | None, *, year: int | None = None, request: str | None = None
+        self,
+        count: int | None,
+        *,
+        year: int | None = None,
+        request: str | None = None,
+        looked_up: str = "",
     ) -> None:
         if year is not None:
+            sent = f"{looked_up}{COUNTS_AFTER_A_LOOK_UP}" if looked_up else COUNTS_SENT
             narrow = (
                 f"Year {year} alone is over the limit, so split_by_year cannot fetch it. "
-                f"{COUNTS_SENT} Narrow the filters, for example by state_alpha, "
-                "agg_level_desc or statisticcat_desc."
+                f"{sent} Narrow the filters, for example by state_alpha, agg_level_desc or "
+                "statisticcat_desc."
             )
         elif count is not None:
-            narrow = f"{COUNT_SENT} {NARROW}"
+            narrow = f"{looked_up}{COUNT_SENT} {NARROW}"
         else:
             narrow = NARROW
         super().__init__(count, limit=RECORD_LIMIT, narrow=narrow, request=request, source=SOURCE)

@@ -131,7 +131,7 @@ config = ClientConfig(
     base_url=BASE_URL,
     rate_limit=RATE_LIMIT,
     # Core's default bounds hold: 256 entries outnumber the 39 Quick Stats columns and a
-    # split's 41 answers, and ``cache_max_bytes`` (8 MiB) is far above the longest list
+    # split's 51 answers, and ``cache_max_bytes`` (8 MiB) is far above the longest list
     # (``docs/upstream/OBSERVED.md``, "The lists' lengths"); a larger answer, of about 9,000
     # records or more ("A record is about 900 bytes"), is returned and not kept.
     cache=MemoryCache(

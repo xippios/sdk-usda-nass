@@ -1,9 +1,12 @@
 """Packaged Quick Stats parameter lists and column definitions (conventions §3).
 
 Ten parameter lists ship inside the package so the common lookups need no network
-call and ``validate_filters`` refuses a value they lack before one, a misspelled
-``commodity_desc`` among them, and the column table from ``docs/upstream/param_define.md``
-ships beside them as the list ``columns``, its cells as the page prints them.
+call and a filter's value that they hold costs none, and the column table from
+``docs/upstream/param_define.md`` ships beside them as the list ``columns``, its cells as the
+page prints them. ``validate_filters`` makes every check that sends nothing. A text that its
+packaged list lacks passes it, and the tasks look it up in Quick Stats' own list
+(``tasks._look_up_values``; conventions §5; sdk-core ADR-0074); this module holds what the
+refusal of a value says, ``REASON`` and ``listed_by``.
 ``check_column`` and ``validate_filters`` check a name against each column's name as Quick
 Stats takes it, the ``column_label`` that a ``Column`` reads beside the page's text. Files
 are produced by ``scripts/refresh_reference.py`` (``/refresh-reference-data``), never by
@@ -27,9 +30,11 @@ __all__ = [
     "OPERATORS",
     "PACKAGED_LISTS",
     "PACKAGED_PARAMS",
+    "REASON",
     "check_column",
     "codes",
     "columns",
+    "listed_by",
     "unknown_column",
     "validate_filters",
 ]
@@ -54,8 +59,8 @@ PACKAGED_PARAMS: tuple[str, ...] = (
 """Parameters whose value lists ship inside the package.
 
 ``commodity_desc``, the tenth, stands after ``group_desc``, as in the column table, and is
-packaged so that its check costs no request and the nightly run reports
-a commodity new upstream (https://github.com/xippios/sdk-usda-nass/issues/49)."""
+packaged so that the check of a commodity that it holds costs no request and the nightly run
+reports a commodity new upstream (https://github.com/xippios/sdk-usda-nass/issues/49)."""
 
 COLUMNS = "columns"
 """The list of the columns themselves, the table of ``docs/upstream/param_define.md``."""
@@ -127,7 +132,8 @@ def codes(param: str) -> PackagedCodes:
 
     Each value stands for itself, so the list has no name field, and its values are
     compared without regard to case, as Quick Stats compares them
-    (``docs/upstream/OBSERVED.md``, "A value's case is ignored").
+    (``docs/upstream/OBSERVED.md``, "A value's case is ignored"). Core keeps the list that a
+    look-up read for a day with this declaration (sdk-core ADR-0074, decision 1).
 
     Args:
         param: One of ``PACKAGED_PARAMS``, e.g. ``"state_alpha"``.
@@ -135,10 +141,21 @@ def codes(param: str) -> PackagedCodes:
     return PackagedList.load(PACKAGE, param).codes(param, fold_case=True, source=SOURCE)
 
 
-_REASON = (
+REASON = (
     "Quick Stats ignores case but counts no records for a value it does not know, the "
-    "answer a query without data gets, so the package refuses it before the call."
+    "answer a query without data gets, so the package refuses it."
 )
+"""Why a value of a packaged parameter is refused, in the refusal before a request and in the
+one after a look-up alike (conventions §5)."""
+
+
+def listed_by(param: str) -> str:
+    """The sentence that ends the refusal of a value of ``param`` to which none comes close."""
+    return (
+        f"list_param_values({param!r}) lists the known values (over MCP, the tool "
+        "usda_nass_list_param_values)."
+    )
+
 
 _YEAR = "year"
 """The column whose value, bare or with a comparison, is a whole year."""
@@ -290,13 +307,30 @@ def _check_year(key: str, value: object) -> None:
         )
 
 
+def _check_is_a_code(key: str, values: Sequence[str | int]) -> None:
+    """Refuse an empty list and a whole number for a packaged parameter, in core's words.
+
+    Every packaged list holds text, so neither can name a value of one, and both are refused
+    here, before the first look-up (https://github.com/xippios/sdk-usda-nass/issues/174). An
+    empty list holds no value to look up, so no later check would meet it, and the query would
+    go out without a filter on its column. A whole number would be refused before the first
+    look-up too, where ``tasks._newer`` compares it with the packaged list, but without the
+    pointer to ``list_param_values`` and the reason that it is given here. A text that the
+    packaged list lacks is left to the look-up.
+    """
+    if key not in PACKAGED_PARAMS:
+        return
+    numbers = [one for one in values if not isinstance(one, str)]
+    if numbers or not values:
+        codes(key).check(key, numbers, otherwise=listed_by(key), reason=REASON)
+
+
 def _values(key: str, value: str | int | Sequence[str | int]) -> str | int | list[str | int]:
     """What ``key`` is given, each value as it is sent and several a list of the package's own.
 
-    Every refusal that no packaged list is read for is raised here: a list that the key does
-    not take or that holds no value, a ``year`` that is no whole year and a value of another
-    kind. An empty list for a packaged parameter passes to core's check, which refuses it and
-    names what its packaged list holds.
+    Every refusal of a value that no list of Quick Stats' is read for is raised here: a list
+    that the key does not take or that holds no value, a ``year`` that is no whole year, a
+    value of another kind and a whole number for a packaged parameter.
     """
     column, _, operator = key.partition("__")
     if isinstance(value, list | tuple):
@@ -307,46 +341,49 @@ def _values(key: str, value: str | int | Sequence[str | int]) -> str | int | lis
                 f"one value or more, or leave {key!r} out to get every value of the column.",
                 source=SOURCE,
             )
-        return [_one_value(key, one) for one in value]
+        several = [_one_value(key, one) for one in value]
+        _check_is_a_code(key, several)
+        return several
     if column == _YEAR and operator in _COMPARISONS:
         _check_year(key, value)
-    return _one_value(key, value)
+    one = _one_value(key, value)
+    _check_is_a_code(key, [one])
+    return one
 
 
 def validate_filters(
     filters: Filters, *, split_by_year: bool = False
 ) -> dict[str, str | int | list[str | int]]:
-    """Check the filters against the packaged column table and lists before calling upstream.
+    """Make every check of the filters that sends nothing, before any request of the call.
 
     Quick Stats ignores unknown column names, so a misspelt key would silently query the
-    whole database, counts no records for an unknown value of a column, ``state_alpha=XX``
-    say, the answer a query without data gets, keeps one of two bounds on ``year`` and on
-    ``week_ending``, and answers ``year=20x2`` with HTTP 500, the answer of an outage
-    (``docs/upstream/OBSERVED.md``, "An unknown column is ignored", "An unknown value counts
-    0", "One bound on year a query", "Two bounds on week_ending" and "A malformed year: HTTP
-    500"). A key is ``<column>`` or ``<column>__<OPERATOR>``, and one column takes one key,
-    which the README's ``## Scope`` names among the documented choices that a caller cannot
-    make (https://github.com/xippios/sdk-usda-nass/issues/45): the recordings show Quick
-    Stats mishandling a pair on ``year`` and on ``week_ending`` alone, as above, and the
-    other pairs, such as two bounds on ``load_time`` or ``__LIKE`` with ``__NOT_LIKE`` on
-    ``short_desc``, are refused by the package's rule alone, since no recording shows what
-    Quick Stats does with them.
-    The value of a bare key that names a packaged parameter (``PACKAGED_PARAMS``) must be in
-    its packaged list, compared without regard to case as Quick Stats compares it, and the
-    value of ``year``, bare or with a comparison, must be a whole year; the value under a key
-    with another operator is checked for its kind and against no list, which is the way to a
-    value newer than its packaged list, ``commodity_desc__LIKE`` for a new commodity say. A
-    bare key but ``year`` takes a list of values, each checked as a single one is, since Quick
-    Stats reads a parameter given twice as alternatives ("A column given twice"); the
-    recordings give ``state_alpha`` and ``commodity_desc`` two values each, so a list on
-    another column or of more values rests on the same reading. A list under a key with an
-    operator, one on ``year`` and an empty one, which would send no filter on its column, are
-    refused. A tuple is taken as a list is. A value, alone or in a list, is a text or a whole
-    number: ``None``, a float, a bool, a set and every other kind, ``bytes`` and a ``range``
-    among them, are refused, and beside the two only a date passes, a ``datetime`` among them,
-    sent as its text, such as a bound on ``load_time``. A text and a whole number are sent as
-    given. The keys are checked first, then the columns, then the kind of each value with the
-    lists and the years, and then the packaged lists, each in the caller's order.
+    whole database, keeps one of two bounds on ``year`` and on ``week_ending``, and answers
+    ``year=20x2`` with HTTP 500, the answer of an outage (``docs/upstream/OBSERVED.md``, "An
+    unknown column is ignored", "One bound on year a query", "Two bounds on week_ending" and
+    "A malformed year: HTTP 500"). A key is ``<column>`` or ``<column>__<OPERATOR>``, and
+    one column takes one key, which the README's ``## Scope`` names among the documented
+    choices that a caller cannot make (https://github.com/xippios/sdk-usda-nass/issues/45):
+    the recordings show Quick Stats mishandling a pair on ``year`` and on ``week_ending``
+    alone, as above, and the other pairs, such as two bounds on ``load_time`` or ``__LIKE``
+    with ``__NOT_LIKE`` on ``short_desc``, are refused by the package's rule alone, since no
+    recording shows what Quick Stats does with them.
+    The value of a bare key that names a packaged parameter (``PACKAGED_PARAMS``) is a text,
+    since every packaged list holds text. Whether its list holds it is no check of this
+    function: one that the packaged list lacks may be newer than the package, so the tasks
+    look it up once every check here has passed (``tasks._look_up_values``). The value of
+    ``year``, bare or with a comparison, must be a whole year, and the value under a key
+    with another operator is checked for its kind and against no list. A bare key but
+    ``year`` takes a list of values, each checked as a single one is, since Quick Stats
+    reads a parameter given twice as alternatives ("A column given twice"); the recordings
+    give ``state_alpha`` and ``commodity_desc`` two values each, so a list on another column
+    or of more values rests on the same reading. A list under a key with an operator, one on
+    ``year`` and an empty one, which would send no filter on its column, are refused. A
+    tuple is taken as a list is. A value, alone or in a list, is a text or a whole number:
+    ``None``, a float, a bool, a set and every other kind, ``bytes`` and a ``range`` among
+    them, are refused, and beside the two only a date passes, a ``datetime`` among them,
+    sent as its text, such as a bound on ``load_time``. A text and a whole number are sent
+    as given. The keys are checked first, then the columns, and then what each key is given,
+    each in the caller's order.
 
     Args:
         filters: The query parameters as the caller gave them.
@@ -365,31 +402,12 @@ def validate_filters(
             key on a column that an earlier key names, with what Quick Stats does with two
             bounds and, for ``year``, ``split_by_year``; when the columns are, for a list
             that the key does not take or that holds no value, a value that is no text, no
-            whole number and no date, or a ``year`` that is no whole year; when none of these
-            is given, for a packaged parameter given an empty list or an integer, since every
-            packaged list holds text: core's check names the text codes to pass.
-        UnknownCode: When no value is refused for its kind, for the first value of a
-            packaged parameter, alone or in a list, that its packaged list lacks, naming the
-            list, its fetch date, that nothing was sent and the closest known values, or
-            pointing at ``list_param_values`` (the MCP tool ``usda_nass_list_param_values``)
-            when none is close.
+            whole number and no date, a ``year`` that is no whole year, or a whole number for
+            a packaged parameter, since every packaged list holds text: core's check names
+            the text codes to pass.
     """
     known = _column_names()
     for key in filters:
         _check_key(key, known)
     _check_one_a_column(filters, split_by_year=split_by_year)
-    checked = {key: _values(key, value) for key, value in filters.items()}
-    for key, value in checked.items():
-        if key in PACKAGED_PARAMS:
-            # The caller's spelling is sent; the refusal names the closest known values in
-            # their canonical spelling, or points at the list's lookup when none is close.
-            codes(key).check(
-                key,
-                value,
-                otherwise=(
-                    f"list_param_values({key!r}) lists the known values (over MCP, the tool "
-                    "usda_nass_list_param_values)."
-                ),
-                reason=_REASON,
-            )
-    return checked
+    return {key: _values(key, value) for key, value in filters.items()}

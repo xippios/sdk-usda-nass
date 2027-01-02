@@ -16,7 +16,8 @@ src/xippios/usda/nass/
   _client.py         the client's cache, core's MemoryCache, keeps the get_param_values
                      lookups for a day and the counts and the data for 300 seconds
   errors.py          QueryTooLarge, core's with the year, NARROW, RECORD_LIMIT,
-                     SPLIT_CEILING (20) and MCP_SPLIT_YEARS (11)
+                     SPLIT_CEILING (20) and MCP_SPLIT_YEARS (11), and what a refusal after
+                     a count says was sent
   models.py          ApiGetResponse, GetCountsResponse and QuickStatsRecord, the records of
                      the three operations, and Column, the record of the column table;
                      VALUE_CODES, the codes printed in place of a figure in the glossary's
@@ -27,10 +28,14 @@ src/xippios/usda/nass/
                      filters where given, core's Answer
   tasks.py           count_data, get_data, list_columns and list_param_values; SPLIT,
                      core's Ceiling of the split by year, with its two option hooks for
-                     --split-years; the notes on the codes that an answer's records print
+                     --split-years; the notes on the codes that an answer's records print;
+                     the look-up of the filters' values that a packaged list lacks, by core's
+                     look_up
   params.py          PACKAGED_LISTS, the eleven packaged lists, the column table, COLUMNS,
                      and the ten lists of a parameter's values, PACKAGED_PARAMS; codes() with
-                     core's check, columns(), check_column() and validate_filters()
+                     core's check, columns(), check_column() and validate_filters(), every
+                     check of the filters that sends nothing; REASON and listed_by(), what the
+                     refusal of a value says
   reference/         the ten parameter lists, <param>.json, and columns.json, the column
                      table of docs/upstream/param_define.md; no enums.py, since no list
                      declares an enum
