@@ -12,6 +12,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
+from enum import Enum
 from numbers import Integral
 from pathlib import Path
 from typing import Any, cast
@@ -26,6 +27,7 @@ from xippios.core import (
     NotFoundError,
     PackagedCodes,
     PackagedList,
+    Result,
     UnknownCode,
     UpstreamError,
     ValidationError,
@@ -3786,33 +3788,86 @@ def test_a_date_under_load_time_is_answered_as_its_text_is(replay_fixture: Repla
 
 class WholeNumber:
     """A whole number that is no ``int``, as another library's is, ``numpy.int64`` say, which
-    registers its type with ``numbers.Integral`` and prints its digits."""
+    registers its type with ``numbers.Integral``, prints its digits and converts to ``int``."""
 
     def __str__(self) -> str:
         return "51"
+
+    def __int__(self) -> int:
+        return 51
 
 
 Integral.register(WholeNumber)
 
 
+class StateText(str, Enum):  # noqa: UP042 - a StrEnum prints its value, and the name is the case
+    """A text whose ``str()`` is its member's name, ``StateText.VA``."""
+
+    VA = "VA"
+
+
+class StateCode(int, Enum):
+    """A whole number whose ``str()`` is its member's name, ``StateCode.VA``."""
+
+    VA = 51
+
+
 @pytest.mark.parametrize(
-    ("key", "value", "sent"),
+    ("key", "value", "as_sent"),
     [
+        ("load_time__GE", date(2016, 1, 1), "2016-01-01"),
         ("load_time__GE", datetime(2016, 1, 1), "2016-01-01 00:00:00"),
-        ("state_ansi", WholeNumber(), "51"),
+        ("load_time__GE", datetime(2016, 1, 1, 15, 8, tzinfo=UTC), "2016-01-01 15:08:00+00:00"),
+        ("state_ansi", WholeNumber(), 51),
+        ("state_ansi", StateCode.VA, 51),
+        ("state_alpha", StateText.VA, "VA"),
+        ("state_alpha__NE", StateText.VA, "VA"),
+        ("state_ansi", ["19", WholeNumber(), StateCode.VA], ["19", 51, 51]),
+        (
+            "load_time",
+            [date(2016, 1, 1), datetime(2016, 1, 1)],
+            ["2016-01-01", "2016-01-01 00:00:00"],
+        ),
     ],
-    ids=["datetime", "whole-number"],
+    ids=[
+        "date",
+        "datetime",
+        "datetime-with-a-zone",
+        "whole-number",
+        "enum-of-whole-numbers",
+        "enum-of-texts",
+        "enum-of-texts-under-an-operator",
+        "whole-numbers-in-a-list",
+        "dates-in-a-list",
+    ],
 )
-def test_a_datetime_and_another_librarys_whole_number_are_sent_as_their_text(
-    replay_fixture: ReplayFixture, key: str, value: Any, sent: str
+def test_the_record_of_a_request_holds_each_value_as_it_was_sent(
+    replay_fixture: ReplayFixture, key: str, value: Any, as_sent: object
 ) -> None:
-    """Both passed before the kinds were checked and pass still: a ``datetime`` is a date to
-    Python and what a record's ``load_time`` holds, and a whole number need not be an ``int``."""
-    # get_counts/corn_VA_since_2012 answers each query: the test asserts what is sent and that
-    # the count is read, not what Quick Stats counts for it (conventions §10, kind 3).
-    route = replay_fixture("get_counts", "corn_VA_since_2012")
-    assert tasks.count_data({"commodity_desc": "CORN", key: value}).data == 22345
-    assert sent_query(route)[key] == sent
+    """Each kind that passes and is neither a plain text nor an ``int`` is handed on as one of
+    the two, so the query and the answer's ``meta.request``, in Python and read back from its
+    JSON, say the same. A ``datetime`` was recorded with a ``T`` where a space was sent, a
+    whole number of another library could not be written as JSON, and an enum's member was sent
+    as its name, ``StateText.VA``, and recorded as its value. Each value is an input of the
+    test."""
+    # None of the three recordings is of this query: the test asserts what is sent and what is
+    # recorded of it, not what Quick Stats answers for it (conventions §10, kind 3).
+    counted = replay_fixture("get_counts", "corn_VA_since_2012")
+    fetched = replay_fixture("api_get", "corn_VA_2012_area_planted")
+    listed = replay_fixture("get_param_values", "class_desc_cattle")
+    filters = {"commodity_desc": "CORN", key: value}
+    answers: list[tuple[respx.Route, Result[Any]]] = [
+        (counted, tasks.count_data(filters)),
+        (fetched, tasks.get_data(filters)),
+        (listed, tasks.list_param_values("class_desc", filters=filters)),
+    ]
+    for route, answer in answers:
+        printed = json.loads(answer.model_dump_json())["meta"]["request"]
+        assert printed[key] == as_sent
+        assert answer.meta.request[key] == as_sent
+        several = as_sent if isinstance(as_sent, list) else [as_sent]
+        sent = httpx.URL(sent_urls(route)[-1]).params.get_list(key)
+        assert sent == [str(one) for one in several]
 
 
 @pytest.mark.anyio
