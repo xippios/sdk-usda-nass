@@ -157,8 +157,9 @@ each or fetch a range with `split_by_year`.
 
 A value is a text or a whole number. From Python, a value of another kind, `None`, a float, a
 bool or a set say, is refused with `InvalidRequestError` before a call, alone or in a list and
-on every column, with an operator or without. A `datetime.date` passes, under `load_time__GE`
-say, and is sent as `YYYY-MM-DD`.
+on every column, with an operator or without. A `date` and a `datetime` pass, under
+`load_time__GE` say, and are sent and recorded in `meta.request` as their text, `YYYY-MM-DD`
+and `YYYY-MM-DD HH:MM:SS`. No recording shows Quick Stats reading a time of day.
 
 ## MCP
 

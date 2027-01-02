@@ -242,19 +242,23 @@ def _check_takes_a_list(key: str, column: str, operator: str) -> None:
     )
 
 
-def _one_value(key: str, value: str | int | Sequence[str | int]) -> str | int:
-    """``value`` as given, or the refusal of a kind that is no text, whole number or date.
+def _one_value(key: str, value: object) -> str | int:
+    """``value`` as it is sent, or the refusal of a kind that is no text, whole number or date.
 
     Another kind would go out as its Python text, a set as ``{'ADAMS'}`` say, and ``None`` as
     an empty parameter that ``meta.request`` leaves out, so the answer's record would not show
     what was asked (https://github.com/xippios/sdk-usda-nass/issues/160). A bool is an integer
-    to Python, so it is named first. ``Integral`` holds the whole numbers of other libraries
-    beside ``int``, sent in digits alike. A date, outside the type of ``Filters``, is sent as
-    ``YYYY-MM-DD``, the form in which Quick Stats was seen to read a bound on ``load_time``
-    (``docs/upstream/OBSERVED.md``, "A bound on load_time holds"). A ``datetime`` is a date to
-    Python and the type of a record's ``load_time``; it is sent as ``YYYY-MM-DD HH:MM:SS``,
-    a form that no recording shows Quick Stats reading. Several values are a list or a tuple,
-    which ``_values`` takes apart.
+    to Python, so it is named first.
+
+    What passes is handed on as a plain text or an ``int``, which the query and the JSON of
+    ``meta.request`` print alike (conventions §4). ``Integral`` holds the whole numbers of
+    other libraries beside ``int``, and a member of an enum of texts or of whole numbers is
+    its value, as core's check reads it, where its ``str()`` may be its name. A date, outside
+    the type of ``Filters``, is its text, ``YYYY-MM-DD``, the form in which Quick Stats was
+    seen to read a bound on ``load_time`` (``docs/upstream/OBSERVED.md``, "A bound on
+    load_time holds"). A ``datetime`` is a date to Python and the type of a record's
+    ``load_time``; its text is ``YYYY-MM-DD HH:MM:SS``, a form that no recording shows Quick
+    Stats reading. Several values are a list or a tuple, which ``_values`` takes apart.
     """
     if isinstance(value, bool) or not isinstance(value, str | Integral | date):
         raise InvalidRequestError(
@@ -263,7 +267,9 @@ def _one_value(key: str, value: str | int | Sequence[str | int]) -> str | int:
             "them.",
             source=SOURCE,
         )
-    return value
+    if isinstance(value, str):
+        return str.__str__(value)  # the text itself, where str() of an enum's member is its name
+    return str(value) if isinstance(value, date) else int(value)
 
 
 def _check_year(key: str, value: object) -> None:
@@ -285,7 +291,7 @@ def _check_year(key: str, value: object) -> None:
 
 
 def _values(key: str, value: str | int | Sequence[str | int]) -> str | int | list[str | int]:
-    """What ``key`` is given, each value unchanged and several a list of the package's own.
+    """What ``key`` is given, each value as it is sent and several a list of the package's own.
 
     Every refusal that no packaged list is read for is raised here: a list that the key does
     not take or that holds no value, a ``year`` that is no whole year and a value of another
@@ -337,10 +343,11 @@ def validate_filters(
     operator, one on ``year`` and an empty one, which would send no filter on its column, are
     refused. A tuple is taken as a list is. A value, alone or in a list, is a text or a whole
     number: ``None``, a float, a bool, a set and every other kind, ``bytes`` and a ``range``
-    among them, are refused, and beside the two only a date passes, sent as ``YYYY-MM-DD``,
-    such as a bound on ``load_time``. Every value is sent as given. The keys are checked
-    first, then the columns, then the kind of each value with the lists and the years, and
-    then the packaged lists, each in the caller's order.
+    among them, are refused, and beside the two only a date passes, sent as its text, such as
+    a bound on ``load_time``: ``YYYY-MM-DD``, and ``YYYY-MM-DD HH:MM:SS`` for a ``datetime``.
+    A text and a whole number are sent as given. The keys are checked first, then the columns,
+    then the kind of each value with the lists and the years, and then the packaged lists,
+    each in the caller's order.
 
     Args:
         filters: The query parameters as the caller gave them.
@@ -348,7 +355,8 @@ def validate_filters(
             takes ``year__GE`` with ``year__LE`` and refuses the other pairs itself.
 
     Returns:
-        The filters as a plain dict, each value unchanged and several values a list.
+        The filters as a plain dict, which a task sends and records in ``meta.request``: each
+        value a text or an ``int``, as it is sent, and several values a list.
 
     Raises:
         InvalidRequestError: Naming the first key, in the caller's order, whose column is
