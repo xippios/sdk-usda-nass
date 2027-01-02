@@ -10,8 +10,9 @@ import re
 import sys
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
+from numbers import Integral
 from pathlib import Path
 from typing import Any, cast
 
@@ -3762,6 +3763,56 @@ def test_the_kinds_of_the_values_are_checked_before_the_first_packaged_list(
     assert not isinstance(info.value, UnknownCode)
     assert str(info.value) == refusal
     assert not respx_mock.calls
+
+
+def test_a_date_under_load_time_is_answered_as_its_text_is(replay_fixture: ReplayFixture) -> None:
+    """A date passes beside the texts and the whole numbers: ``load_time__GE`` is asked for from
+    the day on, and the same call with the text sends nothing more, since it is the same
+    request, kept by the client. ``meta.request`` prints the day as it was sent."""
+    # get_counts/corn_VA_since_2012 answers the count, within the limit as the narrower query's
+    # is (conventions §10, kind 3); the data is the recording of this very query.
+    replay_fixture("get_counts", "corn_VA_since_2012")
+    route = replay_fixture("api_get", "corn_VA_2012_area_planted_load_time_ge_2016")
+    day = cast(Any, date(2016, 1, 1))
+    by_date = tasks.get_data({**SMALL_FILTERS, "load_time__GE": day})
+    by_text = tasks.get_data({**SMALL_FILTERS, "load_time__GE": "2016-01-01"})
+    assert sent_query(route)["load_time__GE"] == "2016-01-01"
+    assert route.call_count == 1
+    assert [record.load_time.year for record in by_date.data] == [2018]
+    assert by_date.data == by_text.data
+    printed = by_date.model_dump(mode="json")["meta"]["request"]
+    assert printed == {**SMALL_FILTERS, "load_time__GE": "2016-01-01"}
+
+
+class WholeNumber:
+    """A whole number that is no ``int``, as another library's is, ``numpy.int64`` say, which
+    registers its type with ``numbers.Integral`` and prints its digits."""
+
+    def __str__(self) -> str:
+        return "51"
+
+
+Integral.register(WholeNumber)
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "sent"),
+    [
+        ("load_time__GE", datetime(2016, 1, 1), "2016-01-01 00:00:00"),
+        ("state_ansi", WholeNumber(), "51"),
+    ],
+    ids=["datetime", "whole-number"],
+)
+def test_a_datetime_and_another_librarys_whole_number_are_sent_as_their_text(
+    replay_fixture: ReplayFixture, key: str, value: Any, sent: str
+) -> None:
+    """Both passed before the kinds were checked and pass still: a ``datetime`` is a date to
+    Python and what a record's ``load_time`` holds, and a whole number need not be an ``int``."""
+    # get_counts/corn_VA_since_2012 answers each query: the test asserts what is sent and that
+    # the count is read, not what Quick Stats counts for it (conventions §10, kind 3).
+    route = replay_fixture("get_counts", "corn_VA_since_2012")
+    assert tasks.count_data({"commodity_desc": "CORN", key: value}).data == 22345
+    assert sent_query(route)[key] == sent
 
 
 @pytest.mark.anyio
